@@ -2,7 +2,7 @@
   "region": "socal",
   "source": "SoCal Fish Reports",
   "site_url": "https://www.socalfishreports.com",
-  "last_updated": "2026-11-29 14:34:29 PST",
+  "last_updated": "2026-11-29 18:34:51 PST",
   "reports": [
     {
       "region": "socal",
@@ -1554,6 +1554,48 @@
       "species": "Spiny Lobster",
       "count": 88,
       "released": true,
+      "date": "2026-11-28",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-11-28"
+    },
+    {
+      "region": "socal",
+      "location": "Newport Beach, CA",
+      "landing": "Davey's Locker",
+      "boat": "Freelance",
+      "trip": "1/2 Day Twilight",
+      "anglers": "54 Anglers",
+      "species": "Black Croaker",
+      "count": 2,
+      "released": false,
+      "date": "2026-11-28",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-11-28"
+    },
+    {
+      "region": "socal",
+      "location": "Newport Beach, CA",
+      "landing": "Davey's Locker",
+      "boat": "Freelance",
+      "trip": "1/2 Day Twilight",
+      "anglers": "54 Anglers",
+      "species": "Sculpin",
+      "count": 127,
+      "released": false,
+      "date": "2026-11-28",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-11-28"
+    },
+    {
+      "region": "socal",
+      "location": "Newport Beach, CA",
+      "landing": "Davey's Locker",
+      "boat": "Freelance",
+      "trip": "1/2 Day Twilight",
+      "anglers": "54 Anglers",
+      "species": "Sheephead",
+      "count": 1,
+      "released": false,
       "date": "2026-11-28",
       "source": "SoCal Fish Reports",
       "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-11-28"
