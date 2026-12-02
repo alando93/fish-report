@@ -2,7 +2,7 @@
   "region": "norcal",
   "source": "NorCal Fish Reports",
   "site_url": "https://www.norcalfishreports.com",
-  "last_updated": "2026-12-01 14:31:52 PST",
+  "last_updated": "2026-12-01 18:34:51 PST",
   "reports": [
     {
       "region": "norcal",
@@ -55,6 +55,34 @@
       "anglers": "15 Anglers",
       "species": "Rockfish",
       "count": 150,
+      "released": false,
+      "date": "2026-12-01",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-01"
+    },
+    {
+      "region": "norcal",
+      "location": "Emeryville, CA",
+      "landing": "Fish Emeryville",
+      "boat": "New Huck Finn",
+      "trip": "Full Day",
+      "anglers": "20 Anglers",
+      "species": "Dungeness Crab",
+      "count": 200,
+      "released": false,
+      "date": "2026-12-01",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-01"
+    },
+    {
+      "region": "norcal",
+      "location": "Emeryville, CA",
+      "landing": "Fish Emeryville",
+      "boat": "New Huck Finn",
+      "trip": "Full Day",
+      "anglers": "20 Anglers",
+      "species": "Rockfish",
+      "count": 191,
       "released": false,
       "date": "2026-12-01",
       "source": "NorCal Fish Reports",
