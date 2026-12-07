@@ -2,8 +2,36 @@
   "region": "norcal",
   "source": "NorCal Fish Reports",
   "site_url": "https://www.norcalfishreports.com",
-  "last_updated": "2026-12-07 10:35:09 PST",
+  "last_updated": "2026-12-07 14:35:31 PST",
   "reports": [
+    {
+      "region": "norcal",
+      "location": "Emeryville, CA",
+      "landing": "Fish Emeryville",
+      "boat": "Sea Wolf",
+      "trip": "Full Day",
+      "anglers": "22 Anglers",
+      "species": "Dungeness Crab",
+      "count": 220,
+      "released": false,
+      "date": "2026-12-07",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-07"
+    },
+    {
+      "region": "norcal",
+      "location": "Emeryville, CA",
+      "landing": "Fish Emeryville",
+      "boat": "Sea Wolf",
+      "trip": "Full Day",
+      "anglers": "22 Anglers",
+      "species": "Rockfish",
+      "count": 220,
+      "released": false,
+      "date": "2026-12-07",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-07"
+    },
     {
       "region": "norcal",
       "location": "Berkeley, CA",
