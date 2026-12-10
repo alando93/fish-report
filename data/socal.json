@@ -2,8 +2,36 @@
   "region": "socal",
   "source": "SoCal Fish Reports",
   "site_url": "https://www.socalfishreports.com",
-  "last_updated": "2026-12-09 18:32:13 PST",
+  "last_updated": "2026-12-09 22:33:06 PST",
   "reports": [
+    {
+      "region": "socal",
+      "location": "Santa Barbara, CA",
+      "landing": "Santa Barbara Landing",
+      "boat": "Coral Sea",
+      "trip": "3/4 Day",
+      "anglers": "25 Anglers",
+      "species": "Lingcod",
+      "count": 50,
+      "released": false,
+      "date": "2026-12-09",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-09"
+    },
+    {
+      "region": "socal",
+      "location": "Santa Barbara, CA",
+      "landing": "Santa Barbara Landing",
+      "boat": "Coral Sea",
+      "trip": "3/4 Day",
+      "anglers": "25 Anglers",
+      "species": "Rockfish",
+      "count": 209,
+      "released": false,
+      "date": "2026-12-09",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-09"
+    },
     {
       "region": "socal",
       "location": "Santa Barbara, CA",
