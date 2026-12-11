@@ -2,7 +2,7 @@
   "region": "sandiego",
   "source": "San Diego Fish Reports",
   "site_url": "https://www.sandiegofishreports.com",
-  "last_updated": "2026-12-11 10:30:47 PST",
+  "last_updated": "2026-12-11 14:32:27 PST",
   "reports": [
     {
       "region": "sandiego",
@@ -28,6 +28,48 @@
       "species": "Yellowfin Tuna",
       "count": 236,
       "released": false,
+      "date": "2026-12-10",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-10"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "H&M Landing",
+      "boat": "Tradition",
+      "trip": "1/2 Day Twilight",
+      "anglers": "10 Anglers",
+      "species": "Spiny Lobster",
+      "count": 14,
+      "released": false,
+      "date": "2026-12-10",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-10"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "H&M Landing",
+      "boat": "Tradition",
+      "trip": "1/2 Day Twilight",
+      "anglers": "10 Anglers",
+      "species": "Rock Crab",
+      "count": 11,
+      "released": false,
+      "date": "2026-12-10",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-10"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "H&M Landing",
+      "boat": "Tradition",
+      "trip": "1/2 Day Twilight",
+      "anglers": "10 Anglers",
+      "species": "Spiny Lobster",
+      "count": 151,
+      "released": true,
       "date": "2026-12-10",
       "source": "San Diego Fish Reports",
       "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-10"
