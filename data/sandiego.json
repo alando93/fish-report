@@ -2,7 +2,7 @@
   "region": "sandiego",
   "source": "San Diego Fish Reports",
   "site_url": "https://www.sandiegofishreports.com",
-  "last_updated": "2026-12-11 18:31:31 PST",
+  "last_updated": "2026-12-11 22:31:42 PST",
   "reports": [
     {
       "region": "sandiego",
@@ -447,6 +447,34 @@
       "anglers": "36 Anglers",
       "species": "Yellowfin Tuna",
       "count": 102,
+      "released": false,
+      "date": "2026-12-11",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-11"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "Seaforth Sportfishing",
+      "boat": "Highliner",
+      "trip": "Overnight",
+      "anglers": "16 Anglers",
+      "species": "Skipjack Tuna",
+      "count": 12,
+      "released": false,
+      "date": "2026-12-11",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-11"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "Seaforth Sportfishing",
+      "boat": "Highliner",
+      "trip": "Overnight",
+      "anglers": "16 Anglers",
+      "species": "Yellowfin Tuna",
+      "count": 31,
       "released": false,
       "date": "2026-12-11",
       "source": "San Diego Fish Reports",
