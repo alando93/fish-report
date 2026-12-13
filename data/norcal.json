@@ -2,8 +2,22 @@
   "region": "norcal",
   "source": "NorCal Fish Reports",
   "site_url": "https://www.norcalfishreports.com",
-  "last_updated": "2026-12-12 14:34:00 PST",
+  "last_updated": "2026-12-12 18:32:20 PST",
   "reports": [
+    {
+      "region": "norcal",
+      "location": "Berkeley, CA",
+      "landing": "Happy Hooker Sportfishing",
+      "boat": "Happy Hooker",
+      "trip": "Full Day",
+      "anglers": "27 Anglers",
+      "species": "Dungeness Crab",
+      "count": 270,
+      "released": false,
+      "date": "2026-12-12",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-12"
+    },
     {
       "region": "norcal",
       "location": "Berkeley, CA",
