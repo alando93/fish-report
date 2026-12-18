@@ -2,8 +2,36 @@
   "region": "socal",
   "source": "SoCal Fish Reports",
   "site_url": "https://www.socalfishreports.com",
-  "last_updated": "2026-12-18 10:35:10 PST",
+  "last_updated": "2026-12-18 14:32:57 PST",
   "reports": [
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "LA Waterfront Cruises and Sportfishing",
+      "boat": "Gail Force",
+      "trip": "1/2 Day Twilight",
+      "anglers": "10 Anglers",
+      "species": "Spiny Lobster",
+      "count": 35,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "LA Waterfront Cruises and Sportfishing",
+      "boat": "Gail Force",
+      "trip": "1/2 Day Twilight",
+      "anglers": "10 Anglers",
+      "species": "Spiny Lobster",
+      "count": 51,
+      "released": true,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
     {
       "region": "socal",
       "location": "Morro Bay, CA",
