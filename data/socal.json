@@ -2,7 +2,7 @@
   "region": "socal",
   "source": "SoCal Fish Reports",
   "site_url": "https://www.socalfishreports.com",
-  "last_updated": "2026-12-18 22:34:09 PST",
+  "last_updated": "2026-12-19 02:33:23 PST",
   "reports": [
     {
       "region": "socal",
@@ -546,6 +546,48 @@
       "species": "Vermillion Rockfish",
       "count": 68,
       "released": false,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "22nd Street Landing",
+      "boat": "Amigo",
+      "trip": "Lobster Combo",
+      "anglers": "12 Anglers",
+      "species": "Lobster",
+      "count": 84,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "22nd Street Landing",
+      "boat": "Amigo",
+      "trip": "Lobster Combo",
+      "anglers": "12 Anglers",
+      "species": "Yellowtail",
+      "count": 2,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "22nd Street Landing",
+      "boat": "Amigo",
+      "trip": "Lobster Combo",
+      "anglers": "12 Anglers",
+      "species": "Lobster",
+      "count": 25,
+      "released": true,
       "date": "2026-12-18",
       "source": "SoCal Fish Reports",
       "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
