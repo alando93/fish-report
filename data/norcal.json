@@ -2,8 +2,36 @@
   "region": "norcal",
   "source": "NorCal Fish Reports",
   "site_url": "https://www.norcalfishreports.com",
-  "last_updated": "2026-12-18 18:34:53 PST",
+  "last_updated": "2026-12-18 22:34:18 PST",
   "reports": [
+    {
+      "region": "norcal",
+      "location": "Berkeley, CA",
+      "landing": "California Dawn Sportfishing",
+      "boat": "California Dawn II",
+      "trip": "Full Day",
+      "anglers": "28 Anglers",
+      "species": "Dungeness Crab",
+      "count": 229,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "norcal",
+      "location": "Berkeley, CA",
+      "landing": "California Dawn Sportfishing",
+      "boat": "California Dawn II",
+      "trip": "Full Day",
+      "anglers": "28 Anglers",
+      "species": "Rockfish",
+      "count": 280,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "NorCal Fish Reports",
+      "source_url": "https://www.norcalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
     {
       "region": "norcal",
       "location": "Emeryville, CA",
