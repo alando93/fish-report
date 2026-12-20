@@ -30,6 +30,8 @@
         rangeTo: '',        // 'YYYY-MM-DD', inclusive
         attribution: 'asReported', // 'asReported' | 'spread'
         aggregation: 'daily', // 'daily' | 'weekly' — one point per day, or one per 7-day bucket
+        splitFamilies: false, // true = a fully picked family charts one line per species, not "<Family> (all)"
+        speciesSplit: {},   // speciesSplit[bucketKey][familyLine][species] = count — tooltip split for "(all)" lines
         breakdown: {},      // breakdown[bucketKey][groupLabel][subLabel] = { count, trips: [{ tripDays, dayIndex, totalDays }] }
         bucketRanges: {},   // bucketRanges[bucketKey] = { start, end } — for the weekly tooltip title
         display: 'chart',      // 'chart' | 'table' — Species Deltas table toggle
@@ -85,6 +87,10 @@
                             <div id="tr-species-ms"></div>
                             <div id="tr-boats-ms"></div>
                             <button id="tr-back-overview" class="btn" type="button" hidden>&larr; All species</button>
+                            <span class="tr-family-split" id="tr-family-split-wrap" hidden>
+                                <label>Families</label>
+                                <div id="tr-family-split"></div>
+                            </span>
                         </div>
 
                         <div class="trends-control-row" id="tr-picker-hint-row">
@@ -345,6 +351,19 @@
             onChange: onPickerChange
         });
 
+        UI.makeSegmented({
+            container: document.getElementById('tr-family-split'),
+            options: [
+                { value: 'combined', label: 'Combined' },
+                { value: 'split',    label: 'By species' }
+            ],
+            selected: _tr.splitFamilies ? 'split' : 'combined',
+            onChange: v => {
+                _tr.splitFamilies = v === 'split';
+                redraw();
+            }
+        });
+
         document.getElementById('tr-back-overview').addEventListener('click', () => {
             _tr.speciesMS.clear();
             onPickerChange();
@@ -468,9 +487,35 @@
         selected.forEach(sp => {
             const f = SpeciesFamilies.familyOf(sp);
             const whole = members[f].length > 1 && members[f].every(m => selected.has(m));
-            out.set(sp, whole ? `${f} (all)` : sp);
+            out.set(sp, whole && !_tr.splitFamilies ? `${f} (all)` : sp);
         });
         return out;
+    }
+
+    // Species that belong to a complete multi-species family in the picker:
+    // Map(species -> family). Drives the Families switch, the split-view
+    // title, and dropping empty lines from a split family.
+    function wholeFamilyMembers(selected) {
+        const out = new Map();
+        if (typeof SpeciesFamilies === 'undefined' || !selected.size) return out;
+        const members = {};
+        _tr.allSpecies.forEach(sp => {
+            const f = SpeciesFamilies.familyOf(sp);
+            (members[f] = members[f] || []).push(sp);
+        });
+        Object.entries(members).forEach(([f, m]) => {
+            if (m.length > 1 && m.every(sp => selected.has(sp))) m.forEach(sp => out.set(sp, f));
+        });
+        return out;
+    }
+    const hasWholeFamily = selected => wholeFamilyMembers(selected).size > 0;
+
+    // Labels naming the species selection in the chart title: "Tuna (all)"
+    // when combined, "Tuna by species" when split, else the species.
+    function speciesTitleLabels(selected) {
+        if (!_tr.splitFamilies) return new Set(speciesLineKeys(selected).values());
+        const whole = wholeFamilyMembers(selected);
+        return new Set([...selected].map(sp => whole.has(sp) ? `${whole.get(sp)} by species` : sp));
     }
 
     function boatItems() {
@@ -504,7 +549,7 @@
 
         // Lines first, then the filter. A filtered chart must never read as
         // the whole fleet, so the filter is always named when one is set.
-        const species = new Set(speciesLineKeys(_tr.speciesMS.getSelected()).values());
+        const species = speciesTitleLabels(_tr.speciesMS.getSelected());
         const boats = _tr.boatsMS.getSelected();
         const autoLines = (noun) => _tr.autoLineCount
             ? `Top ${_tr.autoLineCount} ${noun}${_tr.autoLineCount === 1 ? '' : (noun === 'species' ? '' : 's')}`
@@ -750,6 +795,13 @@
                 // full week's mix, not one day of it.
                 const boat = r.boat || 'Unknown';
                 const bk = dateToBucketKey[d] || d;
+                if (line !== r.species) {
+                    // Combined family line: remember the per-species split
+                    // for the tooltip.
+                    const split = (_tr.speciesSplit[bk] = _tr.speciesSplit[bk] || {});
+                    const fam = (split[line] = split[line] || {});
+                    fam[r.species] = (fam[r.species] || 0) + (r.count || 0) * w;
+                }
                 _tr.breakdown[bk] = _tr.breakdown[bk] || {};
                 _tr.breakdown[bk][line] = _tr.breakdown[bk][line] || {};
                 const bucket = _tr.breakdown[bk][line][boat] =
@@ -768,20 +820,26 @@
             });
         });
 
-        return [...new Set(lineOf.values())].sort().map(sp => ({
-            label: sp,
-            data: buckets.map(b => {
-                let raw = 0, a = 0;
-                b.dates.forEach(d => {
-                    raw += (counts[d] && counts[d][sp]) || 0;
-                    a += (anglerLimitDaySum[d] && anglerLimitDaySum[d][sp]) || 0;
-                });
-                if (_tr.metric === 'perAngler') {
-                    return a > 0 ? raw / a : null;
-                }
-                return raw || null;
-            })
-        }));
+        // In the split view, a family member with no catch in range would
+        // be an empty legend entry: drop it. Species picked one by one
+        // always keep their line.
+        const splitMembers = _tr.splitFamilies ? wholeFamilyMembers(selected) : new Map();
+        return [...new Set(lineOf.values())].sort()
+            .map(sp => ({
+                label: sp,
+                data: buckets.map(b => {
+                    let raw = 0, a = 0;
+                    b.dates.forEach(d => {
+                        raw += (counts[d] && counts[d][sp]) || 0;
+                        a += (anglerLimitDaySum[d] && anglerLimitDaySum[d][sp]) || 0;
+                    });
+                    if (_tr.metric === 'perAngler') {
+                        return a > 0 ? raw / a : null;
+                    }
+                    return raw || null;
+                })
+            }))
+            .filter(line => !splitMembers.has(line.label) || line.data.some(v => v));
     }
 
     // Build a single series of unique trip counts per bucket. Optionally
@@ -1059,6 +1117,15 @@
                                         : Math.round(v).toLocaleString();
                                 const lines = [`${ctx.dataset.label}: ${fmt}`];
                                 const date = ctx.chart.data.labels[ctx.dataIndex];
+                                // "(all)" family line: split by species first, then by boat.
+                                const famSplit = _tr.speciesSplit[date] && _tr.speciesSplit[date][ctx.dataset.label];
+                                if (famSplit) {
+                                    const parts = Object.entries(famSplit)
+                                        .sort((a, b) => b[1] - a[1])
+                                        .map(([sp, c]) => `${sp} ${Math.round(c).toLocaleString()}`);
+                                    lines.push(`  By species: ${parts.join(' · ')}`);
+                                    lines.push('  By boat:');
+                                }
                                 const sub = _tr.breakdown[date] &&
                                             _tr.breakdown[date][ctx.dataset.label];
                                 if (sub) {
@@ -1109,6 +1176,8 @@
         set('tr-overview', !ov);
         set('tr-back-overview', ov || _tr.display !== 'chart' || _tr.mode !== 'species'
             || !_tr.speciesMS || !_tr.speciesMS.getSelected().size);
+        set('tr-family-split-wrap', ov || _tr.display !== 'chart' || _tr.mode !== 'species'
+            || _tr.metric === 'totalTrips' || !_tr.speciesMS || !hasWholeFamily(_tr.speciesMS.getSelected()));
         if (_tr.display !== 'chart') return;
         ['tr-chart-controls-2', 'tr-attribution-row', 'tr-picker-hint-row',
          'trends-chart-title', 'trends-chart-wrap', 'trends-legend-note'].forEach(id => set(id, ov));
@@ -1138,6 +1207,7 @@
         applyOverviewUI(false);
         if (wasOverview) _tr.chart.resize();
         _tr.breakdown = {};
+        _tr.speciesSplit = {};
         _tr.autoLineCount = 0;
         const dates = visibleDates();
         const buckets = buildBuckets(dates, _tr.aggregation);
