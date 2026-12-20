@@ -23,7 +23,9 @@
         rangeTo: '',        // 'YYYY-MM-DD', inclusive
         attribution: 'asReported', // 'asReported' | 'spread'
         aggregation: 'daily', // 'daily' | 'weekly' — one point per day, or one per 7-day bucket
-        splitFamilies: false, // true = a fully picked family charts one line per species, not "<Family> (all)"
+        splitFamilies: false,
+        optionsFolded: true,  // phones only: Metric/Aggregation/Range/Attribution folded behind one button
+        boatTripsAll: false,  // boat view: show every trip in range, not just the last 10 // true = a fully picked family charts one line per species, not "<Family> (all)"
         speciesSplit: {},   // speciesSplit[bucketKey][familyLine][species] = count — tooltip split for "(all)" lines
         breakdown: {},      // breakdown[bucketKey][groupLabel][subLabel] = { count, trips: [{ tripDays, dayIndex, totalDays }] }
         bucketRanges: {},   // bucketRanges[bucketKey] = { start, end } — for the weekly tooltip title
@@ -63,7 +65,7 @@
                     </div>
                 </div>
 
-                <div class="trends-body">
+                <div class="trends-body is-folded" id="trends-body">
                     <div class="trends-panel" id="tr-chart-panel">
                         <div class="trends-panel-label">Chart options</div>
                         <div class="trends-control-row" id="tr-chart-controls-1">
@@ -76,6 +78,10 @@
                                 <label>Families</label>
                                 <div id="tr-family-split"></div>
                             </span>
+                        </div>
+
+                        <div class="trends-control-row tr-options-toggle-row" id="tr-options-toggle-row">
+                            <button id="tr-options-toggle" class="btn tr-options-toggle" type="button" aria-expanded="false"></button>
                         </div>
 
                         <div class="trends-control-row" id="tr-picker-hint-row">
@@ -121,6 +127,8 @@
 
                     <div id="tr-overview" hidden></div>
 
+                    <div id="tr-boat" hidden></div>
+
                     <div class="trends-chart-title" id="trends-chart-title"></div>
 
                     <div class="trends-chart-wrap" id="trends-chart-wrap">
@@ -155,18 +163,8 @@
                 { value: 'totalTrips', label: 'Total trips' }
             ],
             selected: _tr.metric,
-            onChange: v => {
-                const wasBar = chartTypeIsBar();
-                _tr.metric = v;
-                if (wasBar !== chartTypeIsBar()) {
-                    // Chart.js v4 requires a recreate to swap base type.
-                    _tr.chart.destroy();
-                    _tr.chart = null;
-                    createChart();
-                }
-                applyMetricUI();
-                redraw();
-            }
+            // Chart.js v4 needs a recreate to swap line <-> bar; setMetric() does it.
+            onChange: v => { setMetric(v); redraw(); }
         });
 
         UI.makeSegmented({
@@ -278,7 +276,7 @@
             onChange: onPickerChange
         });
 
-        UI.makeSegmented({
+        _tr.familySplitSeg = UI.makeSegmented({
             container: document.getElementById('tr-family-split'),
             options: [
                 { value: 'combined', label: 'Combined' },
@@ -289,6 +287,18 @@
                 _tr.splitFamilies = v === 'split';
                 redraw();
             }
+        });
+
+        document.getElementById('tr-options-toggle').addEventListener('click', () => {
+            _tr.optionsFolded = !_tr.optionsFolded;
+            updateOptionsToggle();
+        });
+
+        document.getElementById('tr-boat').addEventListener('click', e => {
+            const more = e.target.closest('[data-boat-more]');
+            if (more) { _tr.boatTripsAll = !_tr.boatTripsAll; renderBoatPanel(); return; }
+            const row = e.target.closest('[data-date]');
+            if (row && typeof window._rtJumpToDate === 'function') window._rtJumpToDate(row.dataset.date);
         });
 
         document.getElementById('tr-back-overview').addEventListener('click', () => {
@@ -309,20 +319,54 @@
         if (_tr.chart) _tr.chart.resize();
     };
 
-    // Called from a Daily Reports row's "Trends →" link: chart that boat's
-    // catch by species — its own top species, not whatever the fleet-wide
-    // pick was. Metric, range,
-    // aggregation are left as the user had them.
+    // Called from a Daily Reports row's "Trends →" link: the boat view.
+    // One boat is a few trips a week, so it defaults to what reads well at
+    // that density: Per angler/day (Total fish swings with how full the
+    // boat was) and the boat's top 3 species families as combined lines
+    // (Rockfish, Vermillion, Whitefish and Sheephead are one family, not
+    // four lines). Range and aggregation are left as the user had them.
     window._trFocusBoat = function (boat) {
         if (!_tr.chart || !boat) return;
         _tr.mode = 'species';
         if (_tr.modeSeg) _tr.modeSeg.set('species');
+        setMetric('perAngler');
+        _tr.splitFamilies = false;
+        if (_tr.familySplitSeg) _tr.familySplitSeg.set('combined');
+        _tr.boatTripsAll = false;
         _tr.boatsMS.setSelected([boat]);
-        // An empty species picker now means the All species view, so pick
-        // the boat's own top species explicitly.
-        _tr.speciesMS.setSelected([...topLines('species', 'boat', new Set([boat]), TOP_N_LINES)]);
+        _tr.speciesMS.setSelected(topFamilyMembers(boat, 3));
         onModeChange();
     };
+
+    // Every species in the boat's top N families by catch over the visible
+    // range (fish only). Whole families, so they chart as "<Family> (all)".
+    function topFamilyMembers(boat, n) {
+        const inRange = new Set(visibleDates());
+        const byFam = {};
+        _tr.reports.forEach(r => {
+            if (r.boat !== boat || !inRange.has(r.date) || !(r.count > 0)) return;
+            if (!SpeciesFamilies.isFish(r.species)) return;
+            const f = SpeciesFamilies.familyOf(r.species);
+            byFam[f] = (byFam[f] || 0) + r.count;
+        });
+        const fams = new Set(Object.keys(byFam).sort((a, b) => byFam[b] - byFam[a]).slice(0, n));
+        return _tr.allSpecies.filter(sp => fams.has(SpeciesFamilies.familyOf(sp)));
+    }
+
+    // Same path as the Metric control: Total trips is a bar chart, so
+    // leaving it means recreating the chart.
+    function setMetric(v) {
+        if (_tr.metric === v) return;
+        const wasBar = chartTypeIsBar();
+        _tr.metric = v;
+        if (_tr.metricSeg) _tr.metricSeg.set(v);
+        if (wasBar !== chartTypeIsBar()) {
+            _tr.chart.destroy();
+            _tr.chart = null;
+            createChart();
+        }
+        applyMetricUI();
+    }
 
     // Show the From/To boxes only in Custom mode, filled from state.
     function syncCustomRange() {
@@ -481,7 +525,14 @@
         const only = (sel) => sel.size ? ` · ${seriesLabelList(sel)} only` : '';
 
         let dimLabel;
-        if (_tr.metric === 'totalTrips') {
+        if (isBoatView()) {
+            // The boat panel above names the boat, so spend the title on
+            // the lines, all of them.
+            const lines = [...species].sort();
+            dimLabel = !lines.length ? autoLines('species')
+                : lines.every(l => / \(all\)$/.test(l)) ? 'By species family'
+                : lines.join(' · ');
+        } else if (_tr.metric === 'totalTrips') {
             dimLabel = (boats.size ? seriesLabelList(boats) : 'All boats') + only(species);
         } else if (_tr.mode === 'species') {
             dimLabel = (species.size ? seriesLabelList(species) : autoLines('species')) + only(boats);
@@ -490,17 +541,20 @@
         }
 
         const aggLabel = _tr.aggregation === 'weekly' ? 'weekly' : 'daily';
+        return `${dimLabel} — ${metricLabel}, ${aggLabel}, ${rangeLabel()}`;
+    }
+
+    // "last 90 days", "all time", or the custom From – To.
+    function rangeLabel() {
         const fmtDay = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US',
             { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-        const rangeLabel = _tr.rangeDays === -1
+        return _tr.rangeDays === -1
             ? (_tr.rangeFrom && _tr.rangeTo ? `${fmtDay(_tr.rangeFrom)} – ${fmtDay(_tr.rangeTo)}` : 'all time')
             : !_tr.rangeDays ? 'all time'
             : _tr.rangeDays === 30  ? 'last 30 days'
             : _tr.rangeDays === 90  ? 'last 90 days'
             : _tr.rangeDays === 365 ? 'last year'
             : `last ${_tr.rangeDays} days`;
-
-        return `${dimLabel} — ${metricLabel}, ${aggLabel}, ${rangeLabel}`;
     }
 
     // --- Aggregation -------------------------------------------------------
@@ -960,7 +1014,11 @@
                     const points = chart.getElementsAtEventForMode(
                         evt, 'nearest', { intersect: false, axis: 'x' }, false);
                     if (!points.length) return;
-                    const date = chart.data.labels[points[0].index];
+                    // Line data can be {x, y} points (gap breaks), so read
+                    // the point's own x rather than assuming index = label.
+                    const pt = points[0];
+                    const parsed = chart.getDatasetMeta(pt.datasetIndex).controller.getParsed(pt.index);
+                    const date = chart.data.labels[parsed ? parsed.x : pt.index];
                     if (date && typeof window._rtJumpToDate === 'function') {
                         window._rtJumpToDate(date);
                     }
@@ -974,7 +1032,14 @@
                     x: {
                         ticks: {
                             autoSkip: true,
-                            maxTicksLimit: 10,
+                            maxTicksLimit: 8,
+                            maxRotation: 0,
+                            // "Oct 6", not a rotated "2026-10-06".
+                            callback(v) {
+                                const d = this.getLabelForValue(v);
+                                return d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US',
+                                    { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d;
+                            },
                             color: root.getPropertyValue('--fg-muted').trim() || '#666',
                             font: { size: 11 }
                         },
@@ -1018,7 +1083,7 @@
                             },
                             label(ctx) {
                                 const v = ctx.parsed.y;
-                                const __date = ctx.chart.data.labels[ctx.dataIndex];
+                                const __date = ctx.label;
                                 if (_tr.metric === 'totalTrips') {
                                     const lines = [`Trips: ${v == null ? 0 : Math.round(v)}`];
                                     const trips = (_tr.breakdown[__date] || {}).__trips || [];
@@ -1039,7 +1104,7 @@
                                         ? v.toFixed(2) + ' / angler/day'
                                         : Math.round(v).toLocaleString();
                                 const lines = [`${ctx.dataset.label}: ${fmt}`];
-                                const date = ctx.chart.data.labels[ctx.dataIndex];
+                                const date = ctx.label;
                                 // "(all)" family line: split by species first, then by boat.
                                 const famSplit = _tr.speciesSplit[date] && _tr.speciesSplit[date][ctx.dataset.label];
                                 if (famSplit) {
@@ -1100,7 +1165,7 @@
             || !_tr.speciesMS || !_tr.speciesMS.getSelected().size);
         set('tr-family-split-wrap', ov || _tr.mode !== 'species'
             || _tr.metric === 'totalTrips' || !_tr.speciesMS || !hasWholeFamily(_tr.speciesMS.getSelected()));
-        ['tr-chart-controls-2', 'tr-attribution-row', 'tr-picker-hint-row',
+        ['tr-chart-controls-2', 'tr-attribution-row', 'tr-picker-hint-row', 'tr-options-toggle-row', 'tr-boat',
          'trends-chart-title', 'trends-chart-wrap', 'trends-legend-note'].forEach(id => set(id, ov));
         set('tr-metric-hint-row', ov || _tr.metric !== 'perAngler');
     }
@@ -1157,6 +1222,11 @@
         // here too in case a stale value from a prior daily session lingers
         // into a weekly redraw.
         const smoothingActive = _tr.smoothing && _tr.aggregation !== 'weekly';
+        const boatView = isBoatView();
+        const keys = buckets.map(b => b.key);
+        const maxGapDays = _tr.aggregation === 'weekly' ? 7 : smoothingActive ? Infinity : 3;
+        const gapTooLong = (i, j) => keys[i] && keys[j] &&
+            (Date.parse(keys[j] + 'T12:00:00Z') - Date.parse(keys[i] + 'T12:00:00Z')) / 86400000 > maxGapDays;
         const datasets = raw.map((s, i) => {
             const color = _tr.palette[i % _tr.palette.length];
             if (isBar) {
@@ -1171,17 +1241,33 @@
                     categoryPercentage: 0.95
                 };
             }
-            const data = smoothingActive ? rollingAverage(s.data, _tr.smoothing) : s.data;
+            let data = smoothingActive ? rollingAverage(s.data, _tr.smoothing) : s.data;
+            // Only the drawn points, as {x, y}, with a null wherever two
+            // neighbours are too far apart: the line joins points a few
+            // days apart (or adjacent weeks), and days without a report
+            // never read as a trend. (Chart.js's segment styling can't do
+            // this reliably once spanGaps skips nulls.)
+            if (!smoothingActive) {
+                const pts = [];
+                let prev = -1;
+                data.forEach((v, i) => {
+                    if (v == null) return;
+                    if (prev >= 0 && gapTooLong(prev, i)) pts.push({ x: keys[prev + 1], y: null });
+                    pts.push({ x: keys[i], y: v });
+                    prev = i;
+                });
+                data = pts;
+            }
             return {
                 label: s.label,
                 data,
                 borderColor: color,
                 backgroundColor: color,
                 borderWidth: 1.6,
-                pointRadius: smoothingActive ? 0 : 2,
-                pointHoverRadius: 4,
-                tension: 0.25,
-                spanGaps: true
+                pointRadius: smoothingActive ? 0 : boatView ? 3 : 2,
+                pointHoverRadius: 5,
+                tension: 0,
+                spanGaps: false
             };
         });
 
@@ -1206,6 +1292,98 @@
 
         const titleEl = document.getElementById('trends-chart-title');
         if (titleEl) titleEl.textContent = buildChartTitle();
+        renderBoatPanel();
+        updateOptionsToggle();
+    }
+
+    // --- Boat view -----------------------------------------------------------
+    //
+    // One boat picked in By species: a header and the boat's recent trips,
+    // newest first, above the chart. With a few trips a week the list is
+    // the honest read; the chart is the shape over time.
+
+    function isBoatView() {
+        return _tr.mode === 'species' && _tr.metric !== 'totalTrips'
+            && !!_tr.boatsMS && _tr.boatsMS.getSelected().size === 1;
+    }
+
+    function renderBoatPanel() {
+        const el = document.getElementById('tr-boat');
+        if (!el) return;
+        if (isOverview() || !isBoatView()) { el.hidden = true; el.innerHTML = ''; return; }
+        const boat = [..._tr.boatsMS.getSelected()][0];
+        const inRange = new Set(visibleDates());
+        const trips = new Map();
+        _tr.reports.forEach(r => {
+            if (r.boat !== boat || !inRange.has(r.date)) return;
+            const key = `${r.date}|${r.trip}`;
+            let t = trips.get(key);
+            if (!t) {
+                t = { date: r.date, trip: r.trip || '', anglers: parseInt(r.anglers) || 0,
+                      limitDays: Math.max(1, Math.ceil(TripDuration.parse(r.trip).tripDays || 1)),
+                      fish: 0, sp: {} };
+                trips.set(key, t);
+            }
+            const c = r.count || 0;
+            if (c > 0) {
+                t.sp[r.species] = (t.sp[r.species] || 0) + c;
+                if (SpeciesFamilies.isFish(r.species)) t.fish += c;
+            }
+        });
+        const list = [...trips.values()].sort((a, b) => b.date.localeCompare(a.date) || a.trip.localeCompare(b.trip));
+        const typeCounts = {};
+        list.forEach(t => { typeCounts[t.trip] = (typeCounts[t.trip] || 0) + 1; });
+        const types = Object.keys(typeCounts).filter(Boolean).sort((a, b) => typeCounts[b] - typeCounts[a]);
+        const typeLabel = types.length > 2 ? `${types.slice(0, 2).join(', ')} +${types.length - 2} more` : types.join(', ');
+        const rl = rangeLabel();
+        const range = /^\w{3} \d/.test(rl) ? `range ${rl}` : rl === 'all time' ? 'data' : rl;
+        const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+        const day = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US',
+            { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+        // Phones get 5 so the chart still starts within a scroll or two.
+        const SHOW = window.matchMedia('(max-width: 640px)').matches ? 5 : 10;
+        const shown = _tr.boatTripsAll ? list : list.slice(0, SHOW);
+        el.hidden = false;
+        el.innerHTML = `
+            <div class="tr-boat-head">
+                <div class="tr-boat-name">${esc(boat)}</div>
+                <div class="tr-boat-sub">${[typeLabel, `${list.length} trip${list.length === 1 ? '' : 's'} in the ${range}`].filter(Boolean).map(esc).join(' · ')}</div>
+            </div>
+            ${list.length ? `
+            <div class="tr-boat-label">Recent trips · tap one for its Daily Report</div>
+            <div class="tr-boat-trips">
+                ${shown.map(t => {
+                    const top = Object.entries(t.sp).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                    const rate = t.anglers ? t.fish / (t.anglers * t.limitDays) : null;
+                    return `
+                    <button type="button" class="tr-boat-trip" data-date="${t.date}">
+                        <span class="tr-boat-when"><b>${day(t.date)}</b>${types.length > 1 ? ` · ${esc(t.trip)}` : ''}</span>
+                        <span class="tr-boat-stats">${t.anglers ? `${t.anglers} anglers` : 'anglers not reported'}${rate ? ` · <b>${rate.toFixed(1)}</b> fish/angler/day` : ''}</span>
+                        <span class="tr-boat-catch">${top.length ? top.map(([sp, c]) => `${esc(sp)} <b>${c.toLocaleString()}</b>`).join(' · ') : 'No catch reported'}</span>
+                    </button>`;
+                }).join('')}
+            </div>
+            ${list.length > SHOW ? `<button type="button" class="btn tr-boat-more" data-boat-more>${_tr.boatTripsAll ? 'Show fewer' : `Show all ${list.length} trips`}</button>` : ''}`
+            : '<div class="tr-boat-label">No trips in this range.</div>'}`;
+    }
+
+    // --- Phone: fold the chart options -------------------------------------
+    //
+    // Below 640px the Metric/Aggregation/Smoothing/Range rows, the hints and
+    // Attribution fold behind one button (CSS: .trends-body.is-folded), so
+    // the chart starts on the first screen. The button names the current
+    // settings, so a folded panel never hides what the chart is showing.
+    function updateOptionsToggle() {
+        const body = document.getElementById('trends-body');
+        const btn = document.getElementById('tr-options-toggle');
+        if (!body || !btn) return;
+        body.classList.toggle('is-folded', _tr.optionsFolded);
+        btn.setAttribute('aria-expanded', String(!_tr.optionsFolded));
+        const metric = { total: 'Total fish', perAngler: 'Per angler/day', totalTrips: 'Total trips' }[_tr.metric];
+        const range = _tr.rangeDays === -1 ? 'Custom' : !_tr.rangeDays ? 'All' : _tr.rangeDays === 365 ? '1y' : `${_tr.rangeDays}d`;
+        const parts = [metric, _tr.aggregation === 'weekly' ? 'Weekly' : 'Daily', range];
+        if (_tr.smoothing && _tr.aggregation !== 'weekly') parts.push(`${_tr.smoothing}-day avg`);
+        btn.textContent = `${_tr.optionsFolded ? '▸' : '▾'} Chart options · ${parts.join(' · ')}`;
     }
 
     // Toggle visibility / disabled-ness of controls that don't apply to the
