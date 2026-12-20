@@ -318,7 +318,7 @@ function initReportsTable(reports) {
         e.preventDefault();
         _switchTab('trends', true);
         if (typeof window._trFocusBoat === 'function') {
-            window._trFocusBoat(decodeURIComponent(link.dataset.boat));
+            window._trFocusBoat(decodeURIComponent(link.dataset.boat), _rt.currentDate);
         }
         window.scrollTo({ top: 0 });
     });
