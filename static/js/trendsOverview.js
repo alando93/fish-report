@@ -1,7 +1,10 @@
 // Trends "All species" view — what the Trends tab opens to when no species
-// is picked. Answers "how is fishing overall?" in four blocks:
+// is picked. Answers "how is fishing overall?" in five blocks:
 //
 //   1. Headline tiles: last 7 days vs the same 7 days a year earlier.
+//   1b. Bite board: what's biting this week, one card per species, ranked
+//      by trips that caught it. Tap a card for its chart, or "Boats
+//      catching it" for Daily Reports filtered to it.
 //   2. Quality + activity: weekly fish per angler/day and trips per week,
 //      last 52 weeks vs the 52 before. Two charts on one timeline, never
 //      one chart with two y-axes.
@@ -49,14 +52,17 @@
                     date: r.date, type,
                     anglers: parseInt(r.anglers) || 0,
                     limitDays: Math.max(1, Math.ceil(TripDuration.parse(r.trip).tripDays || 1)),
-                    fish: 0, fams: new Set()
+                    fish: 0, fams: new Set(), sp: new Map()
                 };
                 trips.set(key, t);
             }
             const c = r.count || 0;
             if (c > 0) {
                 t.fams.add(SpeciesFamilies.familyOf(r.species));
-                if (SpeciesFamilies.isFish(r.species)) t.fish += c;
+                if (SpeciesFamilies.isFish(r.species)) {
+                    t.fish += c;
+                    t.sp.set(r.species, (t.sp.get(r.species) || 0) + c);
+                }
             }
         });
         return [...trips.values()].filter(t => t.anglers > 0);
@@ -80,6 +86,54 @@
             if (i >= 0 && i < count) weeks[i].push(t);
         });
         return weeks;
+    }
+
+    // One species over a set of trips. Fish per angler/day only counts the
+    // trips that caught it, like the species chart.
+    function spStats(trips, sp) {
+        let n = 0, fish = 0, angDays = 0;
+        trips.forEach(t => {
+            const c = t.sp.get(sp);
+            if (c) { n++; fish += c; angDays += t.anglers * t.limitDays; }
+        });
+        return { n, fish, pct: trips.length ? n / trips.length : null, rate: angDays ? fish / angDays : null };
+    }
+
+    // Bite board change vs the prior week, in points of "% of trips". Null
+    // (shown as "—") when either week is too thin to compare: fewer than 5
+    // trips in the week, or the species on fewer than 2 trips in both.
+    const BITE_SWING = 8;   // points of change that count as heating up / cooling
+    function biteChange(cur, prev, curN, prevN) {
+        if (curN < 5 || prevN < 5 || (cur.n < 2 && prev.n < 2)) return null;
+        return Math.round((cur.pct - prev.pct) * 100);
+    }
+    function biteStatus(d) {
+        if (d == null) return '';
+        if (d >= BITE_SWING) return '<span class="tro-chip is-up">▲ Heating up</span>';
+        if (d <= -BITE_SWING) return '<span class="tro-chip is-down">▼ Cooling</span>';
+        return '<span class="tro-chip">● Steady</span>';
+    }
+    const fmtPts = d => d == null ? '—' : d === 0 ? 'no change'
+        : `<span class="${d > 0 ? 'tro-up' : 'tro-down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} pt${Math.abs(d) === 1 ? '' : 's'}</span>`;
+    const fmtRate = v => v == null ? '—' : v > 0 && v < 0.1 ? '&lt;0.1' : v.toFixed(1);
+
+    // Rolling 7-day "% of trips that caught it", one point per day for the
+    // `days` days ending `offset` days before the latest report. A window
+    // with fewer than 5 trips is a gap, not a point: scrape gaps otherwise
+    // leave a 1-trip window that reads as a 0% or 100% spike.
+    function rollingShare(byDay, sp, offset, days) {
+        const out = [];
+        for (let k = days - 1; k >= 0; k--) {
+            let n = 0, hit = 0;
+            for (let d = offset + k; d < offset + k + 7; d++) {
+                const ts = byDay[d];
+                if (!ts) continue;
+                n += ts.length;
+                ts.forEach(t => { if (t.sp.has(sp)) hit++; });
+            }
+            out.push(n >= 5 ? hit / n : null);
+        }
+        return out;
     }
 
     // "+32% vs 41 same week last year" — always with an arrow and a word,
@@ -127,6 +181,31 @@
             ['Most common catch', topFam && topFam[1] ? topFam[0] : '—',
              topFam && topFam[1] ? `on ${pct(topFam[1])} of trips${hasLY ? ` · last year ${pct(famShare(weeks[52], topFam[0]))}` : ''}` : '']
         ];
+
+        // --- 1b. bite board: species caught in the last 14 days
+        const endTs = Date.parse(end + 'T12:00:00Z');
+        const byDay = [];
+        trips.forEach(t => {
+            const d = Math.round((endTs - Date.parse(t.date + 'T12:00:00Z')) / DAY);
+            (byDay[d] || (byDay[d] = [])).push(t);
+        });
+        const recentSp = new Set();
+        weeks[0].concat(weeks[1]).forEach(t => t.sp.forEach((_, sp) => recentSp.add(sp)));
+        const bite = [...recentSp].map(sp => {
+            const cur = spStats(weeks[0], sp), prev = spStats(weeks[1], sp), ly = spStats(weeks[52], sp);
+            return {
+                sp, cur, prev,
+                ly: weeks[52].length ? ly.pct : null,
+                d: biteChange(cur, prev, weeks[0].length, weeks[1].length)
+            };
+        }).sort((a, b) => b.cur.n - a.cur.n || b.cur.fish - a.cur.fish || a.sp.localeCompare(b.sp));
+        const BITE_CARDS = 8;
+        const cards = bite.slice(0, BITE_CARDS).map(b => {
+            const spark = rollingShare(byDay, b.sp, 0, 90);
+            const sparkLY = hasLY ? rollingShare(byDay, b.sp, 364, 90) : [];
+            const max = Math.max(0.1, ...spark.concat(sparkLY).filter(v => v != null));
+            return { ...b, spark, sparkLY, max };
+        });
 
         // --- 2. weekly series, oldest -> newest
         const idx = Array.from({ length: 52 }, (_, k) => 51 - k);
@@ -177,7 +256,7 @@
                 <div class="tro-intro">
                     <b>All species · ${scope}.</b>
                     Last 7 days (${fmtDay(isoMinus(end, 6))} – ${fmtDay(end)}) against the same week last year.
-                    Pick species above, or tap a family below, to drill in.
+                    Pick species above, or tap any card below, to drill in.
                 </div>
 
                 <div class="tro-tiles">
@@ -187,6 +266,38 @@
                             <div class="tro-tile-value${String(v).length > 8 ? ' is-long' : ''}">${esc(v)}</div>
                             <div class="tro-tile-cmp">${c}</div>
                         </div>`).join('')}
+                </div>
+
+                <div class="tro-card">
+                    <div class="tro-card-title">What's biting</div>
+                    <div class="tro-sub">Ranked by trips that caught it in the last 7 days. Change is against the week before. Lines show the last 90 days (7-day rolling % of trips${hasLY ? ', gray = a year earlier' : ''}), each on its own scale. <b>Tap a card for its chart.</b></div>
+                    ${cards.length ? `<div class="tro-bites">
+                        ${cards.map(b => `
+                            <div class="tro-bite" role="button" tabindex="0" data-species="${esc(b.sp)}" aria-label="${esc(b.sp)}: open chart">
+                                <div class="tro-bite-head"><span class="tro-bite-name">${esc(b.sp)}</span>${biteStatus(b.d)}</div>
+                                <div class="tro-bite-big">${pct(b.cur.pct)}<span> of trips · ${b.cur.n} of ${weeks[0].length}</span></div>
+                                <div class="tro-bite-line">${b.cur.fish.toLocaleString()} fish · ${fmtRate(b.cur.rate)} per angler/day</div>
+                                <div class="tro-bite-line">${b.d == null ? '<span class="tro-muted">Too few trips to compare</span>' : fmtPts(b.d) + ' vs last week'}${b.ly != null ? ` · last year ${pct(b.ly)}` : ''}</div>
+                                ${sparkSvg(b.spark, b.sparkLY, b.max)}
+                                <a class="tro-bite-boats" href="#daily" data-species="${esc(b.sp)}">Boats catching it &rarr;</a>
+                            </div>`).join('')}
+                    </div>` : '<p class="tro-muted">No fish reported in the last 14 days.</p>'}
+                    ${bite.length > cards.length ? `
+                    <details class="tro-all">
+                        <summary>Show all ${bite.length} species caught in the last 14 days</summary>
+                        <div class="tro-all-wrap"><table class="tro-types tro-all-table">
+                            <thead><tr>
+                                <th data-k="sp">Species</th>
+                                <th data-k="n" class="num">Trips</th>
+                                <th data-k="pct" class="num">% of trips</th>
+                                <th data-k="d" class="num">vs last week</th>
+                                <th data-k="fish" class="num tro-hide-narrow">Fish</th>
+                                <th data-k="rate" class="num tro-hide-narrow">Per angler/day</th>
+                                <th></th>
+                            </tr></thead>
+                            <tbody></tbody>
+                        </table></div>
+                    </details>` : ''}
                 </div>
 
                 <div class="tro-card">
@@ -239,6 +350,62 @@
                     </table>
                 </div>
             </div>`;
+
+        // Bite board: card / row -> chart, link -> Daily Reports.
+        const pick = sp => opts.onPickSpecies && opts.onPickSpecies(sp);
+        el.querySelectorAll('.tro-bite').forEach(card => {
+            card.addEventListener('click', e => {
+                const link = e.target.closest('.tro-bite-boats');
+                e.preventDefault();
+                if (link) { opts.onShowBoats && opts.onShowBoats(link.dataset.species); return; }
+                pick(card.dataset.species);
+            });
+            card.addEventListener('keydown', e => {
+                if ((e.key === 'Enter' || e.key === ' ') && e.target === card) { e.preventDefault(); pick(card.dataset.species); }
+            });
+        });
+        const table = el.querySelector('.tro-all-table');
+        if (table) {
+            const rows = bite.map(b => ({ sp: b.sp, n: b.cur.n, pct: b.cur.pct, d: b.d, fish: b.cur.fish, rate: b.cur.rate }));
+            let sortK = 'n', dir = -1;
+            const draw = () => {
+                rows.sort((a, b) => {
+                    const x = a[sortK], y = b[sortK];
+                    if (x == null && y == null) return 0;
+                    if (x == null) return 1;          // blanks always last
+                    if (y == null) return -1;
+                    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
+                });
+                table.querySelectorAll('th[data-k]').forEach(th => {
+                    th.classList.toggle('sort-asc', th.dataset.k === sortK && dir > 0);
+                    th.classList.toggle('sort-desc', th.dataset.k === sortK && dir < 0);
+                });
+                table.tBodies[0].innerHTML = rows.map(r => `
+                    <tr data-species="${esc(r.sp)}">
+                        <td><b>${esc(r.sp)}</b></td>
+                        <td class="num">${r.n}</td>
+                        <td class="num">${pct(r.pct)}</td>
+                        <td class="num">${fmtPts(r.d)}</td>
+                        <td class="num tro-hide-narrow">${r.fish.toLocaleString()}</td>
+                        <td class="num tro-hide-narrow">${fmtRate(r.rate)}</td>
+                        <td class="num">${r.n ? `<a class="tro-bite-boats" href="#daily" data-species="${esc(r.sp)}">Boats &rarr;</a>` : ''}</td>
+                    </tr>`).join('');
+            };
+            table.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => {
+                if (sortK === th.dataset.k) dir = -dir;
+                else { sortK = th.dataset.k; dir = sortK === 'sp' ? 1 : -1; }
+                draw();
+            }));
+            table.tBodies[0].addEventListener('click', e => {
+                const tr = e.target.closest('tr[data-species]');
+                if (!tr) return;
+                e.preventDefault();
+                const link = e.target.closest('.tro-bite-boats');
+                if (link) opts.onShowBoats && opts.onShowBoats(link.dataset.species);
+                else pick(tr.dataset.species);
+            });
+            draw();
+        }
 
         el.querySelectorAll('.tro-mult').forEach(btn => {
             btn.addEventListener('click', () => opts.onPickFamily && opts.onPickFamily(btn.dataset.family));

@@ -122,6 +122,21 @@ window._rtJumpToDate = function (date) {
     _rtChangeDate(date);
 };
 
+// Trends bite board "Boats catching it →": open Daily Reports on the latest
+// day that species was caught, filtered to it. _rtChangeDate() rebuilds the
+// species filter, so the pick is applied after the date change.
+window._rtShowSpecies = function (sp) {
+    if (!sp || !_rt.speciesFilter) return;
+    const date = _rt.allReports.reduce((m, r) =>
+        (r.species === sp && r.count > 0 && r.date > m ? r.date : m), '');
+    if (!date) return;
+    _switchTab('daily', true);
+    _rtChangeDate(date);
+    _rt.speciesFilter.setSelected([sp]);
+    _rtApplyFilter();
+    window.scrollTo({ top: 0 });
+};
+
 async function fetchFishingData(region) {
     const response = await fetch(REGIONS[region].file);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
