@@ -12,9 +12,8 @@
 //      group and each species, by week (last 52) or month (all data).
 //   4. Trip types: what each kind of trip produced in the last 30 days.
 //
-// A Trip types filter at the top (Half day, 3/4 day, ...) narrows every
-// block to those trips, denominators included: "% of trips" means % of the
-// picked types' trips.
+// The shared Trip types / Landings filters (trends.js) narrow the reports
+// before they get here, so "% of trips" means % of the filtered trips.
 //
 // Everything is per TRIP (date + boat + trip string), as reported: a trip's
 // catch lands on its return date, matching Daily Reports. Lobster trips are
@@ -29,9 +28,9 @@
 
     const DAY = 86400000;
     let _charts = [];   // Chart.js instances to destroy on re-render
-    // View state that outlives a re-render: the trip type filter, Week/Month
+    // View state that outlives a re-render: Week/Month
     // for the showing-up charts, and which lines those charts show.
-    const _ui = { types: new Set(), per: 'week', famOn: null, spSel: null, spColor: {}, spMore: false };
+    const _ui = { per: 'week', famOn: null, spSel: null, spColor: {}, spMore: false };
     let _last = null;   // [el, reports, opts] of the last render, to re-render on a control change
     const PALETTE_N = 8;
 
@@ -175,12 +174,10 @@
 
         const end = reports.reduce((m, r) => (r.date && r.date > m ? r.date : m), '');
         if (!end) { el.innerHTML = '<div class="trends-empty">No report data.</div>'; return; }
-        // Trip type filter: everything below, denominators included, only
-        // sees trips of the picked types. Empty = all types.
-        const allTrips = buildTrips(reports, opts.boats);
-        const trips = _ui.types.size ? allTrips.filter(t => _ui.types.has(t.type)) : allTrips;
-        const typeCounts30 = {};
-        allTrips.forEach(t => { if (t.date >= isoMinus(end, 29)) typeCounts30[t.type] = (typeCounts30[t.type] || 0) + 1; });
+        // `reports` arrive already narrowed by the shared Trip types and
+        // Landings filters (trends.js), so every denominator below is the
+        // filtered trips.
+        const trips = buildTrips(reports, opts.boats);
         const weeks = byWeek(trips, end, 104);
         const W0 = stats(weeks[0]), LY0 = stats(weeks[52]);
         const hasLY = weeks.slice(52).some(w => w.length);
@@ -282,25 +279,15 @@
         const scope = opts.boats && opts.boats.size
             ? `${opts.boats.size === 1 ? esc([...opts.boats][0]) : opts.boats.size + ' boats'}`
             : 'All boats';
-        const typeScope = _ui.types.size
-            ? TripDuration.TRIP_TYPES.filter(t => _ui.types.has(t)).join(' + ') + ' trips'
-            : 'All trip types';
-        const ofTrips = _ui.types.size ? `of ${typeScope.replace(/ trips$/, '')} trips` : 'of trips';
+        const typeScope = opts.scopeLabel || 'All trip types';
+        const ofTrips = opts.typesLabel ? `of ${opts.typesLabel} trips` : 'of trips';
 
         el.innerHTML = `
             <div class="tro">
-                <div class="tro-filter" role="group" aria-label="Trip types">
-                    <span class="tro-filter-label">Trip types</span>
-                    <button type="button" class="tro-tt${_ui.types.size ? '' : ' is-on'}" data-tt="" aria-pressed="${!_ui.types.size}">All</button>
-                    ${TripDuration.TRIP_TYPES.filter(t => typeCounts30[t] || _ui.types.has(t)).map(t => `
-                        <button type="button" class="tro-tt${_ui.types.has(t) ? ' is-on' : ''}" data-tt="${esc(t)}" aria-pressed="${_ui.types.has(t)}">${esc(t)} <span>${typeCounts30[t] || 0}</span></button>`).join('')}
-                    <span class="tro-filter-hint">trips in the last 30 days · every number below counts only the picked types</span>
-                </div>
-
                 <div class="tro-intro">
                     <b>All species · ${scope} · ${esc(typeScope)}.</b>
                     Last 7 days (${fmtDay(isoMinus(end, 6))} – ${fmtDay(end)}) against the same week last year.
-                    Pick species above, or tap any card below, to drill in.
+                    Tap any card to chart it in History.
                 </div>
 
                 <div class="tro-tiles">
@@ -450,15 +437,6 @@
         }
 
         const rerender = () => render(..._last);
-        el.querySelector('.tro-filter').addEventListener('click', e => {
-            const b = e.target.closest('[data-tt]');
-            if (!b) return;
-            const t = b.dataset.tt;
-            if (!t) _ui.types.clear();
-            else if (_ui.types.has(t)) _ui.types.delete(t);
-            else _ui.types.add(t);
-            rerender();
-        });
         el.querySelectorAll('[data-per]').forEach(b => b.addEventListener('click', () => {
             if (_ui.per === b.dataset.per) return;
             _ui.per = b.dataset.per;

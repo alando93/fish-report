@@ -24,6 +24,11 @@
         attribution: 'asReported', // 'asReported' | 'spread'
         aggregation: 'daily', // 'daily' | 'weekly' — one point per day, or one per 7-day bucket
         splitFamilies: false,
+        view: 'now',          // 'now' | 'history' | 'season' — the switch at the top of Trends
+        tripTypes: new Set(), // shared filter: TripDuration.tripType() values; empty = all
+        landings: new Set(),  // shared filter: landing names; empty = all
+        filtered: [],         // reports passing the shared filters; every series reads this
+        boatLanding: {},      // boat -> landing, for narrowing the Boats picker
         optionsFolded: true,  // phones only: Metric/Aggregation/Range/Attribution folded behind one button
         boatTripsAll: false,  // boat view: show every trip in range, not just the last 10 // true = a fully picked family charts one line per species, not "<Family> (all)"
         speciesSplit: {},   // speciesSplit[bucketKey][familyLine][species] = count — tooltip split for "(all)" lines
@@ -48,6 +53,8 @@
         _tr.dates = [...new Set(reports.map(r => r.date))].filter(Boolean).sort();
         _tr.allSpecies = [...new Set(reports.map(r => r.species).filter(Boolean))].sort();
         _tr.allBoats   = [...new Set(reports.map(r => r.boat).filter(Boolean))].sort();
+        reports.forEach(r => { if (r.boat && r.landing) _tr.boatLanding[r.boat] = r.landing; });
+        applyFilters();
 
         const mount = document.getElementById('trendsSection');
         if (!mount) return;
@@ -61,19 +68,33 @@
                 <div class="section-toolbar">
                     <div>
                         <div class="toolbar-title">Trends</div>
-                        <div class="toolbar-sub">Daily fish counts over time, with moon-phase background bands.</div>
+                        <div class="toolbar-sub">What is biting now, how it has changed over time, and what each season looks like.</div>
                     </div>
                 </div>
 
                 <div class="trends-body is-folded" id="trends-body">
+                    <div class="tr-viewbar">
+                        <div id="tr-view"></div>
+                        <span class="trends-hint" id="tr-view-hint"></span>
+                    </div>
+
+                    <div class="tr-filters" id="tr-filters">
+                        <div class="tr-filter-group">
+                            <span class="tr-filter-label">Trip types</span>
+                            <div class="tr-tt" id="tr-tt"></div>
+                        </div>
+                        <div class="tr-filter-group">
+                            <div id="tr-landing-ms"></div>
+                            <div id="tr-boats-ms"></div>
+                        </div>
+                    </div>
+
                     <div class="trends-panel" id="tr-chart-panel">
                         <div class="trends-panel-label">Chart options</div>
                         <div class="trends-control-row" id="tr-chart-controls-1">
                             <label>View</label>
                             <div id="tr-mode"></div>
                             <div id="tr-species-ms"></div>
-                            <div id="tr-boats-ms"></div>
-                            <button id="tr-back-overview" class="btn" type="button" hidden>&larr; All species</button>
                             <span class="tr-family-split" id="tr-family-split-wrap" hidden>
                                 <label>Families</label>
                                 <div id="tr-family-split"></div>
@@ -126,6 +147,11 @@
                     </div>
 
                     <div id="tr-overview" hidden></div>
+
+                    <div id="tr-season" class="tr-season" hidden>
+                        <div class="tr-season-title">Season view is coming next</div>
+                        <p>Pick a month (it will start on next month) to see what was biting then in past years, which trip types ran, and which boats were out, plus a year-at-a-glance grid of when each species turns on and off.</p>
+                    </div>
 
                     <div id="tr-boat" hidden></div>
 
@@ -276,6 +302,36 @@
             onChange: onPickerChange
         });
 
+        _tr.landingMS = UI.makeMultiSelect({
+            container: document.getElementById('tr-landing-ms'),
+            label: 'Landings',
+            items: landingItems(),
+            selected: new Set(),
+            onChange: () => { _tr.landings = _tr.landingMS.getSelected(); onFilterChange(); }
+        });
+
+        _tr.viewSeg = UI.makeSegmented({
+            container: document.getElementById('tr-view'),
+            options: [
+                { value: 'now',     label: 'Now' },
+                { value: 'history', label: 'History' },
+                { value: 'season',  label: 'Season' }
+            ],
+            selected: _tr.view,
+            onChange: v => setView(v)
+        });
+
+        document.getElementById('tr-tt').addEventListener('click', e => {
+            const b = e.target.closest('[data-tt]');
+            if (!b) return;
+            const t = b.dataset.tt;
+            if (!t) _tr.tripTypes.clear();
+            else if (_tr.tripTypes.has(t)) _tr.tripTypes.delete(t);
+            else _tr.tripTypes.add(t);
+            onFilterChange();
+        });
+        renderTripTypeChips();
+
         _tr.familySplitSeg = UI.makeSegmented({
             container: document.getElementById('tr-family-split'),
             options: [
@@ -301,11 +357,6 @@
             if (row && typeof window._rtJumpToDate === 'function') window._rtJumpToDate(row.dataset.date);
         });
 
-        document.getElementById('tr-back-overview').addEventListener('click', () => {
-            _tr.speciesMS.clear();
-            onPickerChange();
-        });
-
         createChart();
         applyMetricUI();
         updatePickerLabels();
@@ -327,6 +378,24 @@
     // four lines). Range and aggregation are left as the user had them.
     window._trFocusBoat = function (boat) {
         if (!_tr.chart || !boat) return;
+        // The boat page shows the boat whatever the shared filters say: drop
+        // a Landing or Trip types pick that would hide it entirely.
+        let cleared = false;
+        if (_tr.landings.size && !_tr.landings.has(_tr.boatLanding[boat])) {
+            _tr.landings = new Set();
+            _tr.landingMS.clear();
+            cleared = true;
+        }
+        if (_tr.tripTypes.size && !_tr.reports.some(r => r.boat === boat && _tr.tripTypes.has(TripDuration.tripType(r.trip)))) {
+            _tr.tripTypes.clear();
+            cleared = true;
+        }
+        if (cleared) {
+            applyFilters();
+            renderTripTypeChips();
+            _tr.boatsMS.setItems(boatItems());
+            _tr.speciesMS.setItems(speciesItems());
+        }
         _tr.mode = 'species';
         if (_tr.modeSeg) _tr.modeSeg.set('species');
         setMetric('perAngler');
@@ -335,15 +404,93 @@
         _tr.boatTripsAll = false;
         _tr.boatsMS.setSelected([boat]);
         _tr.speciesMS.setSelected(topFamilyMembers(boat, 3));
-        onModeChange();
+        setView('history');
     };
+
+    // --- View switch and shared filters ---------------------------------------
+    //
+    // Now = the All species view (trendsOverview.js), History = the chart,
+    // Season = planning by month (placeholder until built). Trip types,
+    // Landings and Boats sit above all three and filter every one of them:
+    // _tr.filtered is the only report list the series functions read.
+
+    function setView(v) {
+        _tr.view = v;
+        if (_tr.viewSeg) _tr.viewSeg.set(v);
+        updatePickerLabels();
+        redraw();
+        if (v === 'history' && _tr.chart) _tr.chart.resize();
+    }
+
+    function applyFilters() {
+        const types = _tr.tripTypes, lands = _tr.landings;
+        _tr.filtered = (!types.size && !lands.size) ? _tr.reports : _tr.reports.filter(r =>
+            (!lands.size || lands.has(r.landing)) &&
+            (!types.size || types.has(TripDuration.tripType(r.trip))));
+    }
+
+    function onFilterChange() {
+        applyFilters();
+        renderTripTypeChips();
+        // Boats narrow to the picked landings; picks outside them drop out.
+        _tr.boatsMS.setItems(boatItems());
+        _tr.speciesMS.setItems(speciesItems());
+        updatePickerLabels();
+        redraw();
+    }
+
+    // Trip counts per value over the 30 days to the latest report, for the
+    // filter chips and the Landings picker.
+    function trips30By(field, reports) {
+        const latest = _tr.dates[_tr.dates.length - 1] || '';
+        const cutoff = latest ? new Date(Date.parse(latest + 'T12:00:00Z') - 29 * 86400000).toISOString().slice(0, 10) : '';
+        const seen = new Set(), out = {};
+        reports.forEach(r => {
+            if (!r.date || r.date < cutoff) return;
+            const k = `${r.date}|${r.boat}|${r.trip}`;
+            if (seen.has(k)) return;
+            seen.add(k);
+            const v = field(r);
+            if (v) out[v] = (out[v] || 0) + 1;
+        });
+        return out;
+    }
+
+    // Chips count trips at the picked landings, so they say what each
+    // trip type would add. Types with no recent trips are hidden unless picked.
+    function renderTripTypeChips() {
+        const el = document.getElementById('tr-tt');
+        if (!el) return;
+        const atLandings = _tr.landings.size ? _tr.reports.filter(r => _tr.landings.has(r.landing)) : _tr.reports;
+        const n = trips30By(r => TripDuration.tripType(r.trip), atLandings);
+        const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+        el.innerHTML = `<button type="button" class="tro-tt${_tr.tripTypes.size ? '' : ' is-on'}" data-tt="" aria-pressed="${!_tr.tripTypes.size}">All</button>` +
+            TripDuration.TRIP_TYPES.filter(t => n[t] || _tr.tripTypes.has(t)).map(t =>
+                `<button type="button" class="tro-tt${_tr.tripTypes.has(t) ? ' is-on' : ''}" data-tt="${esc(t)}" aria-pressed="${_tr.tripTypes.has(t)}">${esc(t)} <span>${n[t] || 0}</span></button>`).join('');
+    }
+
+    function landingItems() {
+        const n = trips30By(r => r.landing, _tr.reports);
+        return [...new Set(_tr.reports.map(r => r.landing).filter(Boolean))]
+            .map(l => ({ value: l, label: l, meta: n[l] ? `${n[l]} trip${n[l] === 1 ? '' : 's'}` : '', n: n[l] || 0 }))
+            .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+    }
+
+    // "Half day + 3/4 day trips · Dana Wharf Sportfishing" — what the shared
+    // filters are set to, for the Now view's intro line.
+    function filterScopeLabel() {
+        const parts = [];
+        parts.push(_tr.tripTypes.size ? TripDuration.TRIP_TYPES.filter(t => _tr.tripTypes.has(t)).join(' + ') + ' trips' : 'All trip types');
+        if (_tr.landings.size) parts.push(_tr.landings.size === 1 ? [..._tr.landings][0] : `${_tr.landings.size} landings`);
+        return parts.join(' · ');
+    }
 
     // Every species in the boat's top N families by catch over the visible
     // range (fish only). Whole families, so they chart as "<Family> (all)".
     function topFamilyMembers(boat, n) {
         const inRange = new Set(visibleDates());
         const byFam = {};
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (r.boat !== boat || !inRange.has(r.date) || !(r.count > 0)) return;
             if (!SpeciesFamilies.isFish(r.species)) return;
             const f = SpeciesFamilies.familyOf(r.species);
@@ -394,7 +541,7 @@
         const bt = _tr.boatsMS.getSelected();
         const emptyText = (isLine) => isLine ? `top ${TOP_N_LINES}` : 'all';
         _tr.speciesMS.setLabel(sp.size ? 'Species'
-            : lineDim === 'species' ? 'Species: All species' : 'Species: all');
+            : lineDim === 'species' ? `Species: top ${TOP_N_LINES}` : 'Species: all');
         _tr.boatsMS.setLabel(bt.size ? 'Boats' : `Boats: ${emptyText(lineDim === 'boat')}`);
 
         const hint = document.getElementById('tr-picker-hint');
@@ -420,7 +567,7 @@
             : '';
         const trips30 = {};
         const seen = new Set();
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (!r.species || !(r.count > 0) || r.date < cutoff) return;
             const k = `${r.species}|${r.date}|${r.boat}|${r.trip}`;
             if (seen.has(k)) return;
@@ -488,11 +635,12 @@
 
     function boatItems() {
         const totals = {};
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (!r.boat) return;
             totals[r.boat] = (totals[r.boat] || 0) + (r.count || 0);
         });
         return _tr.allBoats
+            .filter(b => !_tr.landings.size || _tr.landings.has(_tr.boatLanding[b]))
             .map(b => ({ value: b, label: b, meta: (totals[b] || 0).toLocaleString() }))
             .sort((a, b) => a.label.localeCompare(b.label));
     }
@@ -581,7 +729,7 @@
     function topLines(field, filterField, filterSet, n) {
         const inRange = new Set(visibleDates());
         const totals = {};
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             const key = r[field];
             if (!key || !inRange.has(r.date)) return;
             if (filterSet.size && !filterSet.has(r[filterField])) return;
@@ -746,7 +894,7 @@
         const anglerSeen = {};
         const dateToBucketKey = bucketKeyMap(buckets);
 
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (!r.date || !r.species || !selected.has(r.species)) return;
             if (boatFilter.size && !boatFilter.has(r.boat)) return;
             const line = lineOf.get(r.species);
@@ -837,7 +985,7 @@
         const counts = {};      // counts[date] = Set<tripKey>
         const meta = {};        // meta[date] = { tripKey: { boat, trip, anglers } }
 
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (!r.date || !r.boat) return;
             if (boatFilter.size && !boatFilter.has(r.boat)) return;
             if (speciesFilter.size && !speciesFilter.has(r.species)) return;
@@ -898,7 +1046,7 @@
         const anglerSeen = {};   // (tripKey) already counted for anglers?
         const dateToBucketKey = bucketKeyMap(buckets);
 
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (!r.date || !r.boat || !selected.has(r.boat)) return;
             if (speciesFilter.size && !speciesFilter.has(r.species)) return;
             const anglers = parseInt(r.anglers) || 0;
@@ -1153,28 +1301,33 @@
     // By species. The metric controls are hidden there, so
     // "← All species" always lands back on it, whatever metric was last used.
     function isOverview() {
-        return _tr.mode === 'species'
-            && !!_tr.speciesMS && _tr.speciesMS.getSelected().size === 0;
+        return _tr.view === 'now';
     }
 
     // Show the overview or the chart, with the controls that belong to each.
+    // Show the blocks that belong to the current view. `ov` = Now.
     function applyOverviewUI(ov) {
         const set = (id, hidden) => { const el = document.getElementById(id); if (el) el.hidden = hidden; };
+        const season = _tr.view === 'season';
+        const hist = !ov && !season;
         set('tr-overview', !ov);
-        set('tr-back-overview', ov || _tr.mode !== 'species'
-            || !_tr.speciesMS || !_tr.speciesMS.getSelected().size);
-        set('tr-family-split-wrap', ov || _tr.mode !== 'species'
+        set('tr-season', !season);
+        set('tr-family-split-wrap', !hist || _tr.mode !== 'species'
             || _tr.metric === 'totalTrips' || !_tr.speciesMS || !hasWholeFamily(_tr.speciesMS.getSelected()));
-        ['tr-chart-controls-2', 'tr-attribution-row', 'tr-picker-hint-row', 'tr-options-toggle-row', 'tr-boat',
-         'trends-chart-title', 'trends-chart-wrap', 'trends-legend-note'].forEach(id => set(id, ov));
-        set('tr-metric-hint-row', ov || _tr.metric !== 'perAngler');
+        ['tr-chart-panel', 'tr-attribution-row', 'tr-boat',
+         'trends-chart-title', 'trends-chart-wrap', 'trends-legend-note'].forEach(id => set(id, !hist));
+        set('tr-metric-hint-row', !hist || _tr.metric !== 'perAngler');
+        const hint = document.getElementById('tr-view-hint');
+        if (hint) hint.textContent = ov ? 'How fishing is going right now, against last year.'
+            : season ? 'Planning ahead: what each month has looked like.'
+            : 'Charts over time: pick species or boats below.';
     }
 
     // Overview card -> regular chart of those species.
     function drillInto(members) {
         if (!members.length) return;
         _tr.speciesMS.setSelected(members);
-        onPickerChange();
+        setView('history');
         const top = document.getElementById('tr-chart-panel');
         if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1183,13 +1336,16 @@
         if (!_tr.chart) return;
         if (isOverview()) {
             applyOverviewUI(true);
-            TrendsOverview.render(document.getElementById('tr-overview'), _tr.reports, {
+            TrendsOverview.render(document.getElementById('tr-overview'), _tr.filtered, {
                 boats: _tr.boatsMS.getSelected(),
+                scopeLabel: filterScopeLabel(),
+                typesLabel: TripDuration.TRIP_TYPES.filter(t => _tr.tripTypes.has(t)).join(' + '),
                 onPickSpecies: sp => drillInto([sp]),
                 onShowBoats: sp => window._rtShowSpecies && window._rtShowSpecies(sp)
             });
             return;
         }
+        if (_tr.view === 'season') { applyOverviewUI(false); return; }
         const wasOverview = !document.getElementById('tr-overview').hidden;
         applyOverviewUI(false);
         if (wasOverview) _tr.chart.resize();
@@ -1309,7 +1465,7 @@
         const boat = [..._tr.boatsMS.getSelected()][0];
         const inRange = new Set(visibleDates());
         const trips = new Map();
-        _tr.reports.forEach(r => {
+        _tr.filtered.forEach(r => {
             if (r.boat !== boat || !inRange.has(r.date)) return;
             const key = `${r.date}|${r.trip}`;
             let t = trips.get(key);

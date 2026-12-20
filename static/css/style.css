@@ -1257,10 +1257,20 @@
     .tr-boat-stats { white-space: normal; }
 }
 
-/* All species view: trip type filter */
-.tro-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--space-3); }
-.tro-filter-label { font-size: var(--font-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-subtle); margin-right: 4px; }
-.tro-filter-hint { font-size: var(--font-sm); color: var(--fg-subtle); }
+/* Trends: Now / History / Season switch and the shared filter bar */
+.tr-viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.tr-viewbar .seg-btn { font-size: var(--font-body); padding: 7px 18px; min-height: 38px; }
+.tr-filters {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+    padding: var(--space-2) 0 var(--space-3); margin-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border-soft);
+}
+.tr-filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tr-filter-label { font-size: var(--font-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-subtle); margin-right: 4px; }
+.tr-tt { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-season { border: 1px dashed var(--border); border-radius: var(--radius-md); padding: var(--space-4); color: var(--fg-muted); }
+.tr-season-title { font-size: var(--font-lg); font-weight: 600; color: var(--fg); margin-bottom: var(--space-1); }
+.tr-season p { margin: 0; max-width: 680px; }
 .tro-tt, .tro-pill {
     font: inherit; font-size: var(--font-md); color: var(--fg-muted); background: var(--bg);
     border: 1px solid var(--border); border-radius: var(--radius-pill);
