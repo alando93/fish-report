@@ -84,6 +84,7 @@
                             <div id="tr-mode"></div>
                             <div id="tr-species-ms"></div>
                             <div id="tr-boats-ms"></div>
+                            <button id="tr-back-overview" class="btn" type="button" hidden>&larr; All species</button>
                         </div>
 
                         <div class="trends-control-row" id="tr-picker-hint-row">
@@ -144,6 +145,8 @@
                         </span>
                     </div>
 
+                    <div id="tr-overview" hidden></div>
+
                     <div class="trends-chart-title" id="trends-chart-title"></div>
 
                     <div class="trends-chart-wrap" id="trends-chart-wrap">
@@ -174,8 +177,8 @@
             onChange: v => {
                 _tr.display = v;
                 applyDisplayUI();
-                if (v === 'table') renderDeltaTable();
-                else if (_tr.chart) _tr.chart.resize();
+                if (v === 'table') { applyOverviewUI(false); renderDeltaTable(); }
+                else if (_tr.chart) { redraw(); _tr.chart.resize(); }
             }
         });
 
@@ -329,7 +332,8 @@
             label: 'Species',
             items: speciesItems(),
             groups: (typeof SpeciesFamilies !== 'undefined') ? SpeciesFamilies.names : null,
-            selected: defaultSpeciesSelection(),
+            // Empty = the All species view (trendsOverview.js).
+            selected: new Set(),
             onChange: onPickerChange
         });
 
@@ -339,6 +343,11 @@
             items: boatItems(),
             selected: new Set(),
             onChange: onPickerChange
+        });
+
+        document.getElementById('tr-back-overview').addEventListener('click', () => {
+            _tr.speciesMS.clear();
+            onPickerChange();
         });
 
         createChart();
@@ -356,15 +365,17 @@
     };
 
     // Called from a Daily Reports row's "Trends →" link: chart that boat's
-    // catch by species. Species is cleared so the chart shows the boat's
-    // own top species, not whatever the fleet-wide pick was. Metric, range,
+    // catch by species — its own top species, not whatever the fleet-wide
+    // pick was. Metric, range,
     // aggregation and display are left as the user had them.
     window._trFocusBoat = function (boat) {
         if (!_tr.chart || !boat) return;
         _tr.mode = 'species';
         if (_tr.modeSeg) _tr.modeSeg.set('species');
         _tr.boatsMS.setSelected([boat]);
-        _tr.speciesMS.setSelected([]);
+        // An empty species picker now means the All species view, so pick
+        // the boat's own top species explicitly.
+        _tr.speciesMS.setSelected([...topLines('species', 'boat', new Set([boat]), TOP_N_LINES)]);
         onModeChange();
         if (_tr.display === 'table') renderDeltaTable();
     };
@@ -395,7 +406,8 @@
         const sp = _tr.speciesMS.getSelected();
         const bt = _tr.boatsMS.getSelected();
         const emptyText = (isLine) => isLine ? `top ${TOP_N_LINES}` : 'all';
-        _tr.speciesMS.setLabel(sp.size ? 'Species' : `Species: ${emptyText(lineDim === 'species')}`);
+        _tr.speciesMS.setLabel(sp.size ? 'Species'
+            : lineDim === 'species' ? 'Species: All species' : 'Species: all');
         _tr.boatsMS.setLabel(bt.size ? 'Boats' : `Boats: ${emptyText(lineDim === 'boat')}`);
 
         const hint = document.getElementById('tr-picker-hint');
@@ -470,22 +482,6 @@
         return _tr.allBoats
             .map(b => ({ value: b, label: b, meta: (totals[b] || 0).toLocaleString() }))
             .sort((a, b) => a.label.localeCompare(b.label));
-    }
-
-    function defaultSpeciesSelection() {
-        const preferred = ['Bluefin Tuna', 'Yellowfin Tuna'];
-        const available = new Set(_tr.allSpecies);
-        const picks = preferred.filter(s => available.has(s));
-        if (picks.length) return new Set(picks);
-        // Fall back to top 2 by total count (speciesItems() is alphabetical)
-        const totals = {};
-        _tr.reports.forEach(r => {
-            if (r.species) totals[r.species] = (totals[r.species] || 0) + (r.count || 0);
-        });
-        return new Set(_tr.allSpecies
-            .slice()
-            .sort((a, b) => (totals[b] || 0) - (totals[a] || 0))
-            .slice(0, 2));
     }
 
     // Compact, readable rendering of a species/boat selection for the chart
@@ -1098,8 +1094,49 @@
         _tr.palette = palette;
     }
 
+    // The All species view replaces the chart whenever nothing is picked in
+    // By species (chart display). The metric controls are hidden there, so
+    // "← All species" always lands back on it, whatever metric was last used.
+    function isOverview() {
+        return _tr.display === 'chart' && _tr.mode === 'species'
+            && !!_tr.speciesMS && _tr.speciesMS.getSelected().size === 0;
+    }
+
+    // Show the overview or the chart, with the controls that belong to each.
+    // Table display is left to applyDisplayUI().
+    function applyOverviewUI(ov) {
+        const set = (id, hidden) => { const el = document.getElementById(id); if (el) el.hidden = hidden; };
+        set('tr-overview', !ov);
+        set('tr-back-overview', ov || _tr.display !== 'chart' || _tr.mode !== 'species'
+            || !_tr.speciesMS || !_tr.speciesMS.getSelected().size);
+        if (_tr.display !== 'chart') return;
+        ['tr-chart-controls-2', 'tr-attribution-row', 'tr-picker-hint-row',
+         'trends-chart-title', 'trends-chart-wrap', 'trends-legend-note'].forEach(id => set(id, ov));
+        set('tr-metric-hint-row', ov || _tr.metric !== 'perAngler');
+    }
+
+    function drillIntoFamily(family) {
+        const members = _tr.allSpecies.filter(sp => SpeciesFamilies.familyOf(sp) === family);
+        if (!members.length) return;
+        _tr.speciesMS.setSelected(members);
+        onPickerChange();
+        const top = document.getElementById('tr-chart-panel');
+        if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function redraw() {
         if (!_tr.chart) return;
+        if (isOverview()) {
+            applyOverviewUI(true);
+            TrendsOverview.render(document.getElementById('tr-overview'), _tr.reports, {
+                boats: _tr.boatsMS.getSelected(),
+                onPickFamily: drillIntoFamily
+            });
+            return;
+        }
+        const wasOverview = !document.getElementById('tr-overview').hidden;
+        applyOverviewUI(false);
+        if (wasOverview) _tr.chart.resize();
         _tr.breakdown = {};
         _tr.autoLineCount = 0;
         const dates = visibleDates();

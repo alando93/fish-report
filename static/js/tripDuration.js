@@ -89,5 +89,18 @@
         return parseFloat(n.toFixed(2)).toString();
     }
 
-    global.TripDuration = { parse, allocate, formatDays };
+    // Coarse trip type for grouping and filtering: 'Half day', '3/4 day',
+    // 'Full day', 'Overnight / 1.5' (overnight up to <2 days) or
+    // 'Multi-day (2+)'. Lobster trips return null (not a fishing trip).
+    const TRIP_TYPES = ['Half day', '3/4 day', 'Full day', 'Overnight / 1.5', 'Multi-day (2+)'];
+    function tripType(tripString) {
+        const t = (tripString || '').trim().toLowerCase();
+        if (!t || t.includes('lobster')) return null;
+        if (/^(extended\s*)?1\/2\s*day\b/.test(t) || /^\d+(\.\d+)?\s*hour\b/.test(t)) return 'Half day';
+        if (/^3\/4\s*day\b/.test(t)) return '3/4 day';
+        if (/^full\s*day\b/.test(t)) return 'Full day';
+        return parse(tripString).tripDays < 2 ? 'Overnight / 1.5' : 'Multi-day (2+)';
+    }
+
+    global.TripDuration = { parse, allocate, formatDays, tripType, TRIP_TYPES };
 })(window);

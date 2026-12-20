@@ -27,8 +27,9 @@ Scraper logs go to `scraper_v3.log` in the working directory. See `README.md` fo
 |---|---|
 | `index.html` | Single entry point. DOM mounts: `#reportsSection`, `#trendsSection`. Script load order (lines 59–66) is load-bearing — see below. |
 | `static/js/dashboard.js` | **Daily Reports** view controller. Owns `_rt` state. |
-| `static/js/trends.js` | **Trends** chart controller. Owns `_tr` state. Uses Chart.js. |
-| `static/js/tripDuration.js` | Trip string parser + multi-day allocation. Reuse for any per-day math. |
+| `static/js/trends.js` | **Trends** chart controller. Owns `_tr` state. Uses Chart.js. Shows the All species view instead of the chart when nothing is picked in By species (`isOverview()`). |
+| `static/js/trendsOverview.js` | **Trends → All species** view (`window.TrendsOverview.render`): headline tiles, weekly quality/activity charts, family panels, trip types. Per-trip, as reported. |
+| `static/js/tripDuration.js` | Trip string parser + multi-day allocation, and `tripType()` (Half day / 3/4 day / Full day / Overnight / Multi-day). Reuse for any per-day math. |
 | `static/js/landings.js` | Landing name → website map for the "Website" link in Daily Reports (`window.landingUrl`). Add a landing here when a new one shows up in the data. |
 | `static/js/moon.js` | Moon phase util (`moonPhase`, `daysToNearestNewOrFull`). |
 | `static/js/ui.js` | Shared primitives (multi-select, segmented control) on `window.UI`. Reuse before building new widgets. `makeMultiSelect({ groups })` gives the grouped (family) picker. |
@@ -41,7 +42,7 @@ Scraper logs go to `scraper_v3.log` in the working directory. See `README.md` fo
 
 ## Frontend architecture
 
-- **Script load order matters.** `index.html` loads `moon.js` → `speciesFamilies.js` → `ui.js` → `tripDuration.js` → `trends.js` → `moonCalendar.js` → `landings.js` → `dashboard.js`. Later files depend on globals defined earlier. Don't reorder without tracing dependencies.
+- **Script load order matters.** `index.html` loads `moon.js` → `speciesFamilies.js` → `ui.js` → `tripDuration.js` → `trendsOverview.js` → `trends.js` → `moonCalendar.js` → `landings.js` → `dashboard.js`. Later files depend on globals defined earlier. Don't reorder without tracing dependencies.
 - **No modules, no bundler.** Each JS file is a `<script>` tag; module scope is achieved with IIFEs / file-level closures.
 - **State lives in one object per view.** `_rt` in `dashboard.js`, `_tr` in `trends.js`. No Redux, no observers — just module-scoped objects mutated by event handlers.
 - **Public vs. private.** Underscore-prefixed helpers (`_rtChangeDate`, `_trRender`) are file-internal. Anything callable from another file or from HTML is attached to `window`.
@@ -70,7 +71,7 @@ Scraper logs go to `scraper_v3.log` in the working directory. See `README.md` fo
 ## Conventions
 
 - JS: underscore prefix for private module state and helpers; public API on `window`. kebab-case for CSS classes and DOM IDs.
-- CSS: change tokens in `:root` rather than individual rules.
+- CSS: change tokens in `:root` rather than individual rules. `[hidden]` is forced to `display: none` globally, so toggling `el.hidden` always works even on flex rows.
 - Python: type hints, `logging` to both stdout and `scraper_v3.log`, constants UPPER_CASE at module top.
 
 ## Verifying a change (no test suite exists)

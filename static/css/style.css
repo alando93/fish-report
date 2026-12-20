@@ -76,6 +76,10 @@
     --pill-pelagic-border:     rgba(130, 70, 180, 0.28);
 }
 
+/* The hidden attribute must always win over component display rules
+   (e.g. .trends-control-row is display:flex), since JS toggles .hidden. */
+[hidden] { display: none !important; }
+
 /* --- Section scaffolding -------------------------------------------------- */
 
 .app-section {
@@ -1191,3 +1195,101 @@
     opacity: 0.7;
 }
 .rt-delayed-banner__close:hover { opacity: 1; }
+
+/* --- Trends: All species view (trendsOverview.js) ------------------------- */
+
+#tr-overview {
+    --tro-main: var(--chart-1);
+    --tro-ref: #b5b5b5;
+    margin-top: var(--space-3);
+}
+.tro-intro { font-size: var(--font-body); color: var(--fg-muted); margin-bottom: var(--space-3); }
+.tro-intro b { color: var(--fg); }
+.tro-muted { color: var(--fg-subtle); }
+.tro-up { color: var(--delta-up); font-weight: 600; }
+.tro-down { color: var(--delta-down); font-weight: 600; }
+
+.tro-tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+.tro-tile {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    background: var(--bg);
+    min-width: 0;
+}
+.tro-tile-label { font-size: var(--font-md); color: var(--fg-muted); }
+.tro-tile-value { font-size: 26px; font-weight: 600; letter-spacing: -0.5px; line-height: 1.2; margin-top: 2px; overflow-wrap: anywhere; }
+.tro-tile-value.is-long { font-size: 19px; }
+.tro-tile-cmp { font-size: var(--font-md); color: var(--fg-muted); margin-top: 2px; }
+
+.tro-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    background: var(--bg);
+    margin-bottom: var(--space-3);
+}
+.tro-card-title { font-size: var(--font-lg); font-weight: 600; margin-bottom: 2px; }
+.tro-headline { font-size: var(--font-lg); margin: var(--space-1) 0 var(--space-2); line-height: 1.45; }
+.tro-sub { font-size: var(--font-md); color: var(--fg-muted); margin: var(--space-2) 0 var(--space-1); }
+.tro-sub b { color: var(--fg); font-weight: 600; }
+.tro-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: var(--font-md); color: var(--fg-muted); }
+.tro-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.tro-chart { position: relative; width: 100%; }
+
+.tro-mults {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+.tro-mult {
+    display: block;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    background: var(--bg);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3) var(--space-1);
+    cursor: pointer;
+}
+.tro-mult:hover, .tro-mult:focus-visible { border-color: var(--accent); outline: none; }
+.tro-mult-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.tro-mult-name { font-weight: 600; font-size: var(--font-body); }
+.tro-mult-val { font-size: 18px; font-weight: 600; }
+.tro-mult-cmp { display: block; font-size: var(--font-sm); color: var(--fg-muted); min-height: 14px; }
+.tro-mult svg { display: block; width: 100%; height: 64px; margin-top: var(--space-1); }
+
+.tro-types { width: 100%; border-collapse: collapse; font-size: var(--font-body); }
+.tro-types th {
+    text-align: left; font-size: var(--font-sm); font-weight: 500; color: var(--fg-muted);
+    text-transform: uppercase; letter-spacing: 0.04em;
+    padding: 6px var(--space-2); border-bottom: 1px solid var(--border);
+}
+.tro-types td { padding: 9px var(--space-2); border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
+.tro-barcell { width: 34%; }
+.tro-bar { display: flex; align-items: center; gap: var(--space-2); }
+.tro-bar-fill { display: inline-block; height: 11px; background: var(--chart-1); border-radius: 0 4px 4px 0; }
+.tro-tag {
+    display: inline-block; font-size: var(--font-sm); background: var(--bg-chip);
+    border-radius: var(--radius-pill); padding: 2px 8px; margin: 1px 4px 1px 0;
+}
+
+@media (max-width: 1000px) {
+    .tro-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .tro-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tro-tile:last-child { grid-column: span 2; }
+    .tro-tile-value { font-size: 22px; }
+    .tro-card { padding: var(--space-3); }
+    .tro-mults { grid-template-columns: 1fr; }
+    .tro-hide-narrow { display: none; }
+}
