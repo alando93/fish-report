@@ -228,25 +228,10 @@ const SPECIES_DAILY_LIMIT = {
     'Red Rock Crab': 35,
 };
 
-const SPECIES_CATEGORY = {
-    tuna:       ['Bluefin Tuna', 'Yellowfin Tuna', 'Albacore', 'Skipjack Tuna', 'Skipjack'],
-    rockfish:   ['Rockfish', 'Vermilion Rockfish', 'Bocaccio', 'Canary Rockfish',
-                 'Chilipepper', 'Cowcod', 'Sculpin'],
-    bass:       ['Calico Bass', 'Sand Bass', 'Spotted Bay Bass', 'White Seabass', 'White Sea Bass'],
-    yellowtail: ['Yellowtail', 'Amberjack'],
-    flatfish:   ['Halibut', 'Sanddab', 'Sand Dab', 'Sole', 'Flounder', 'Turbot'],
-    pelagic:    ['Dorado', 'Wahoo', 'Striped Marlin', 'Marlin', 'Swordfish', 'Barracuda', 'Bonito'],
-};
-
+// Pill color for a species ('tuna', 'rockfish', ... or null). The families
+// live in speciesFamilies.js, shared with the grouped species pickers.
 function _rtSpeciesCategory(sp) {
-    const lower = sp.toLowerCase();
-    for (const [cat, list] of Object.entries(SPECIES_CATEGORY)) {
-        if (list.some(name => lower.includes(name.toLowerCase()) ||
-                              name.toLowerCase().includes(lower))) {
-            return cat;
-        }
-    }
-    return null;
+    return (typeof SpeciesFamilies !== 'undefined') ? SpeciesFamilies.colorOf(sp) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -459,7 +444,7 @@ function _rtChangeDate(date) {
 }
 
 const _RT_CATEGORY_LABELS = {
-    tuna: 'Tuna', rockfish: 'Rockfish', bass: 'Bass',
+    tuna: 'Tuna', rockfish: 'Rockfish & bottom', bass: 'Bass',
     yellowtail: 'Yellowtail', flatfish: 'Flatfish', pelagic: 'Pelagic',
 };
 

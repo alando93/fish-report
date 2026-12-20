@@ -328,6 +328,7 @@
             container: document.getElementById('tr-species-ms'),
             label: 'Species',
             items: speciesItems(),
+            groups: (typeof SpeciesFamilies !== 'undefined') ? SpeciesFamilies.names : null,
             selected: defaultSpeciesSelection(),
             onChange: onPickerChange
         });
@@ -409,15 +410,55 @@
 
     // --- Default selections ------------------------------------------------
 
+    // Grouped by family (speciesFamilies.js). meta = trips that caught the
+    // species in the 30 days up to the latest report; species with none are
+    // `cold` and tucked behind "Show more" in the picker. Busiest first
+    // within each family.
     function speciesItems() {
-        const totals = {};
+        const latest = _tr.dates[_tr.dates.length - 1] || '';
+        const cutoff = latest
+            ? new Date(Date.parse(latest + 'T12:00:00Z') - 29 * 86400000).toISOString().slice(0, 10)
+            : '';
+        const trips30 = {};
+        const seen = new Set();
         _tr.reports.forEach(r => {
-            if (!r.species) return;
-            totals[r.species] = (totals[r.species] || 0) + (r.count || 0);
+            if (!r.species || !(r.count > 0) || r.date < cutoff) return;
+            const k = `${r.species}|${r.date}|${r.boat}|${r.trip}`;
+            if (seen.has(k)) return;
+            seen.add(k);
+            trips30[r.species] = (trips30[r.species] || 0) + 1;
         });
+        const fam = sp => (typeof SpeciesFamilies !== 'undefined') ? SpeciesFamilies.familyOf(sp) : undefined;
         return _tr.allSpecies
-            .map(sp => ({ value: sp, label: sp, meta: (totals[sp] || 0).toLocaleString() }))
-            .sort((a, b) => a.label.localeCompare(b.label));
+            .map(sp => {
+                const n = trips30[sp] || 0;
+                return { value: sp, label: sp, group: fam(sp), cold: n === 0, n,
+                         meta: n ? `${n} trip${n === 1 ? '' : 's'}` : '' };
+            })
+            .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+    }
+
+    // Species picker selection -> chart lines. A family whose every species
+    // is selected (and that has more than one) collapses into a single
+    // combined line, "Tuna (all)"; anything else stays one line per species.
+    // Returns Map(species -> line label).
+    function speciesLineKeys(selected) {
+        const out = new Map();
+        if (typeof SpeciesFamilies === 'undefined') {
+            selected.forEach(sp => out.set(sp, sp));
+            return out;
+        }
+        const members = {};
+        _tr.allSpecies.forEach(sp => {
+            const f = SpeciesFamilies.familyOf(sp);
+            (members[f] = members[f] || []).push(sp);
+        });
+        selected.forEach(sp => {
+            const f = SpeciesFamilies.familyOf(sp);
+            const whole = members[f].length > 1 && members[f].every(m => selected.has(m));
+            out.set(sp, whole ? `${f} (all)` : sp);
+        });
+        return out;
     }
 
     function boatItems() {
@@ -467,7 +508,7 @@
 
         // Lines first, then the filter. A filtered chart must never read as
         // the whole fleet, so the filter is always named when one is set.
-        const species = _tr.speciesMS.getSelected();
+        const species = new Set(speciesLineKeys(_tr.speciesMS.getSelected()).values());
         const boats = _tr.boatsMS.getSelected();
         const autoLines = (noun) => _tr.autoLineCount
             ? `Top ${_tr.autoLineCount} ${noun}${_tr.autoLineCount === 1 ? '' : (noun === 'species' ? '' : 's')}`
@@ -666,6 +707,13 @@
             _tr.autoLineCount = selected.size;
         }
         if (!selected.size) return [];
+        // Line label per species: the species itself, or "<Family> (all)"
+        // when its whole family is picked. Everything below is keyed by
+        // line, so a combined line pools catch AND anglers across species
+        // (a trip that caught bluefin and yellowfin counts its anglers once
+        // toward "Tuna (all)").
+        const lineOf = speciesLineKeys(selected);
+        const breakdownSeen = new Set();
 
         const counts = {};             // counts[date][species] = count
         const anglerLimitDaySum = {};  // anglerLimitDaySum[date][species] = total angler-limit-days
@@ -683,19 +731,20 @@
         _tr.reports.forEach(r => {
             if (!r.date || !r.species || !selected.has(r.species)) return;
             if (boatFilter.size && !boatFilter.has(r.boat)) return;
+            const line = lineOf.get(r.species);
             const anglers = parseInt(r.anglers) || 0;
             const tripKey = `${r.date}|${r.boat}|${r.trip}`;
-            const dedupKey = `${r.species}|${tripKey}`;
+            const dedupKey = `${line}|${tripKey}`;
             const countAnglersOnThisRow = !anglerSeen[dedupKey];
             if (countAnglersOnThisRow) anglerSeen[dedupKey] = true;
 
             eachAllocation(r, (d, w, tripInfo) => {
                 counts[d] = counts[d] || {};
-                counts[d][r.species] = (counts[d][r.species] || 0) + (r.count || 0) * w;
+                counts[d][line] = (counts[d][line] || 0) + (r.count || 0) * w;
                 if (countAnglersOnThisRow) {
                     const limitDays = Math.max(1, Math.ceil(tripInfo.tripDays || 1));
                     anglerLimitDaySum[d] = anglerLimitDaySum[d] || {};
-                    anglerLimitDaySum[d][r.species] = (anglerLimitDaySum[d][r.species] || 0) + anglers * limitDays * w;
+                    anglerLimitDaySum[d][line] = (anglerLimitDaySum[d][line] || 0) + anglers * limitDays * w;
                 }
 
                 // Breakdown: for each species, track catch per boat (with
@@ -706,20 +755,24 @@
                 const boat = r.boat || 'Unknown';
                 const bk = dateToBucketKey[d] || d;
                 _tr.breakdown[bk] = _tr.breakdown[bk] || {};
-                _tr.breakdown[bk][r.species] = _tr.breakdown[bk][r.species] || {};
-                const bucket = _tr.breakdown[bk][r.species][boat] =
-                    _tr.breakdown[bk][r.species][boat] || { count: 0, anglers: 0, trips: [] };
+                _tr.breakdown[bk][line] = _tr.breakdown[bk][line] || {};
+                const bucket = _tr.breakdown[bk][line][boat] =
+                    _tr.breakdown[bk][line][boat] || { count: 0, anglers: 0, trips: [] };
                 bucket.count += (r.count || 0) * w;
-                // Each row here is already one distinct trip for this exact
-                // species (source data is one row per date/boat/trip/species),
-                // so anglers can be summed directly — no dedup needed at this
-                // granularity, unlike the coarser per-bucket anglerSum above.
-                bucket.anglers += anglers * w;
-                bucket.trips.push(tripInfo);
+                // One row per date/boat/trip/species, so for a single-species
+                // line each row is a distinct trip. A combined family line
+                // ("Tuna (all)") sees one row per species on the same trip, so
+                // count that trip's anglers (and the trip itself) only once.
+                const bdKey = `${bk}|${line}|${boat}|${tripKey}|${d}`;
+                if (!breakdownSeen.has(bdKey)) {
+                    breakdownSeen.add(bdKey);
+                    bucket.anglers += anglers * w;
+                    bucket.trips.push(tripInfo);
+                }
             });
         });
 
-        return [...selected].sort().map(sp => ({
+        return [...new Set(lineOf.values())].sort().map(sp => ({
             label: sp,
             data: buckets.map(b => {
                 let raw = 0, a = 0;

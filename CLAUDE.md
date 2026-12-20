@@ -31,7 +31,8 @@ Scraper logs go to `scraper_v3.log` in the working directory. See `README.md` fo
 | `static/js/tripDuration.js` | Trip string parser + multi-day allocation. Reuse for any per-day math. |
 | `static/js/landings.js` | Landing name → website map for the "Website" link in Daily Reports (`window.landingUrl`). Add a landing here when a new one shows up in the data. |
 | `static/js/moon.js` | Moon phase util (`moonPhase`, `daysToNearestNewOrFull`). |
-| `static/js/ui.js` | Shared primitives (multi-select, segmented control) on `window.UI`. Reuse before building new widgets. |
+| `static/js/ui.js` | Shared primitives (multi-select, segmented control) on `window.UI`. Reuse before building new widgets. `makeMultiSelect({ groups })` gives the grouped (family) picker. |
+| `static/js/speciesFamilies.js` | Species → family (`window.SpeciesFamilies`): one ordered keyword list that drives the grouped species pickers, the Trends "Family (all)" combined lines, and Daily Reports pill colors. |
 | `static/css/style.css` | Design tokens in `:root` (colors, spacing, type scale, chart palette). Edit the token, not the rule. |
 | `data/<region>.json` | **Generated output**, one file per source site. Don't hand-edit; the scraper overwrites it. |
 | `automated_scraping/scripts/fish_reports_scraper.py` | `FishReportsScraper(site)` + CLI. `SITES` (per-region URL + city allowlist), `SIX_PACK_BOATS`, `BOAT_LANDING_OVERRIDES` at the top. Type-hinted; runs on 3.10+. |
@@ -40,7 +41,7 @@ Scraper logs go to `scraper_v3.log` in the working directory. See `README.md` fo
 
 ## Frontend architecture
 
-- **Script load order matters.** `index.html` loads `moon.js` → `ui.js` → `tripDuration.js` → `trends.js` → `moonCalendar.js` → `landings.js` → `dashboard.js`. Later files depend on globals defined earlier. Don't reorder without tracing dependencies.
+- **Script load order matters.** `index.html` loads `moon.js` → `speciesFamilies.js` → `ui.js` → `tripDuration.js` → `trends.js` → `moonCalendar.js` → `landings.js` → `dashboard.js`. Later files depend on globals defined earlier. Don't reorder without tracing dependencies.
 - **No modules, no bundler.** Each JS file is a `<script>` tag; module scope is achieved with IIFEs / file-level closures.
 - **State lives in one object per view.** `_rt` in `dashboard.js`, `_tr` in `trends.js`. No Redux, no observers — just module-scoped objects mutated by event handlers.
 - **Public vs. private.** Underscore-prefixed helpers (`_rtChangeDate`, `_trRender`) are file-internal. Anything callable from another file or from HTML is attached to `window`.
@@ -59,10 +60,11 @@ Scraper logs go to `scraper_v3.log` in the working directory. See `README.md` fo
 
 - **Multi-day trip allocation.** The source credits a trip's entire catch to its *return* date. `static/js/tripDuration.js` exposes two modes: **as-reported** (what the JSON stores) and **spread** (catch divided across the days the trip spanned). `trends.js` uses spread; `dashboard.js` surfaces a "Days" column and per-day rate. Any new per-day aggregation should reuse `tripDuration.js` — don't reimplement.
 - **Moon phase is approximate.** Synodic cycle anchored to 2000-01-06, ±1 day accuracy. Fine for fishing. Don't swap in an astronomy dependency.
-- **Relative paths.** The dashboard fetches `data/<region>.json` relatively, so it must be served from the repo root, not a subpath.
+- **Relative paths.** The dashboard fetches `data/<region>.json` relative to the page, so it works from any directory that holds the whole repo (GitHub Pages serves it at `/fish-report/`, staging branch previews at `/b/<branch>/`). Never make a fetch or asset path absolute (leading `/`).
 - **Regions switch by page reload.** `REGIONS` in `dashboard.js` maps region → file; the region comes from `?region=`, then localStorage, then `sandiego`. Changing it reloads the page, so Trends and Moon Calendar always initialize from one region's data. Don't add in-place region switching without making both views re-initializable.
 - **Source links come from the data file** (`site_url`). Don't hard-code a site in the JS.
-- **Species lookup tables live in `dashboard.js`.** Two module-level constants govern pill display: `SPECIES_DAILY_LIMIT` (species → daily bag limit per angler) and `SPECIES_CATEGORY` (category name → list of species name substrings). Add new species to both when scraper output introduces names not yet covered. The category helper `_rtSpeciesCategory(sp)` does case-insensitive substring matching — prefer adding full common names rather than short fragments to avoid false matches.
+- **Species lookups.** Bag limits are `SPECIES_DAILY_LIMIT` in `dashboard.js` (species → daily limit per angler); add new species there. Families (pill color, grouped pickers) are in `speciesFamilies.js`: an **ordered** keyword list where the first match wins, so put specific families first (rockfish is checked before yellowtail so "Yellowtail Rockfish" lands in rockfish). A new species whose name contains an existing keyword is filed automatically; unmatched ones fall into "Other". Check new keywords against every region's species names for false matches.
+- **Combined family lines.** In Trends "By species", picking every species of a family charts one `<Family> (all)` line (`speciesLineKeys()` in `trends.js`). Counts, angler-days and the tooltip breakdown are keyed by line, so a trip that caught two species of the family counts its anglers once.
 - **Trends breakdown is rebuilt on every `redraw()`.** `_tr.breakdown` (reset at the top of `redraw()`) is populated inside `seriesBySpecies()` and `seriesByBoat()` as a side effect of the main aggregation loop. The tooltip `label` callback reads from it synchronously. If you refactor the aggregation functions, ensure `_tr.breakdown` is still populated before `_tr.chart.update()` is called.
 
 ## Conventions

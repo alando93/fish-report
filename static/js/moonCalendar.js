@@ -97,7 +97,11 @@
         _mc.speciesMS = UI.makeMultiSelect({
             container: document.getElementById('mc-species-ms'),
             label: 'Filter species',
-            items: _mc.allSpecies.map(s => ({ value: s, label: s })),
+            items: _mc.allSpecies.map(s => ({
+                value: s, label: escapeHtml(s),
+                group: (typeof SpeciesFamilies !== 'undefined') ? SpeciesFamilies.familyOf(s) : undefined
+            })),
+            groups: (typeof SpeciesFamilies !== 'undefined') ? SpeciesFamilies.names : null,
             selected: new Set(),
             onChange: () => renderGrid()
         });

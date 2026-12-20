@@ -373,6 +373,51 @@
     margin-left: auto;
 }
 
+/* Grouped mode (makeMultiSelect({ groups })): family headers. */
+.ms-dropdown.ms-grouped { min-width: 280px; max-height: min(460px, 70vh); }
+.ms-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 9px var(--space-3);
+    min-height: 40px;
+    box-sizing: border-box;
+    cursor: pointer;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--divider);
+    font-size: var(--font-body);
+}
+.ms-group:hover { background: var(--bg-chip); }
+.ms-group-name { font-weight: 600; flex: 1; }
+.ms-group .ms-check { width: 16px; height: 16px; }
+.ms-group.is-on .ms-check,
+.ms-group.is-part .ms-check { border-color: var(--accent); background: var(--accent-bg); }
+.ms-group.is-on .ms-check::after {
+    content: '';
+    width: 8px;
+    height: 5px;
+    border-left: 1.5px solid var(--accent);
+    border-bottom: 1.5px solid var(--accent);
+    transform: rotate(-45deg) translate(1px, -1px);
+}
+.ms-group.is-part .ms-check::after {
+    content: '';
+    width: 8px;
+    height: 0;
+    border-top: 1.5px solid var(--accent);
+}
+.ms-caret { color: var(--fg-subtle); width: 12px; text-align: center; }
+.ms-item--grouped { padding-left: calc(var(--space-3) + 22px); }
+.ms-item.is-cold .ms-item-label { color: var(--fg-muted); }
+.ms-more {
+    padding: 7px var(--space-3) 9px calc(var(--space-3) + 22px);
+    font-size: var(--font-sm);
+    color: var(--accent);
+    cursor: pointer;
+    border-bottom: 1px solid var(--divider);
+}
+.ms-more:hover { text-decoration: underline; }
+
 /* --- Segmented button group (ui.js) --------------------------------------- */
 
 .seg {

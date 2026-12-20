@@ -13,15 +13,36 @@
     //   onChange:  (selected: Set<string>) => void
     //   single:    optional; true = pick at most one item (clicking an item
     //              replaces the selection and closes the dropdown; no badge)
+    //   groups:    optional Array<string> of group names, in display order.
+    //              Turns on grouped mode: items carry `group` (one of these
+    //              names) and optionally `cold: true` (inactive lately).
+    //              Each group gets a header whose checkbox selects/clears the
+    //              whole group and which opens/closes it; cold items sit
+    //              behind a "Show N more" link until the user asks or
+    //              searches. Search matches across all groups.
     //
     // Returns: { setItems(items), getSelected(), setSelected(values), clear(), setLabel(text) }
     function makeMultiSelect(opts) {
         const { container, label, onChange } = opts;
         const single = !!opts.single;
+        const groups = opts.groups || null;
+        const expanded = new Set();   // grouped mode: open groups
+        const showCold = new Set();   // grouped mode: groups showing cold items
+
         const state = {
             items: opts.items || [],
             selected: opts.selected || new Set()
         };
+
+        if (groups) {
+            // Open the groups that hold the initial selection, else the
+            // first group with any active item.
+            state.items.forEach(it => { if (state.selected.has(it.value)) expanded.add(it.group); });
+            if (!expanded.size) {
+                const first = groups.find(g => state.items.some(it => it.group === g && !it.cold));
+                if (first) expanded.add(first);
+            }
+        }
 
         container.classList.add('ms-root');
         container.innerHTML = `
@@ -33,7 +54,7 @@
                 <span class="ms-label">${label}</span>
                 <span class="ms-badge" hidden></span>
             </button>
-            <div class="ms-dropdown" hidden>
+            <div class="ms-dropdown${groups ? ' ms-grouped' : ''}" hidden>
                 <div class="ms-dd-top">
                     <div class="ms-dd-header">
                         <span>${label}</span>
@@ -71,7 +92,7 @@
                 return;
             }
             const rect = btn.getBoundingClientRect();
-            const dropW = Math.min(260, window.innerWidth - 16);
+            const dropW = Math.min(groups ? 330 : 260, window.innerWidth - 16);
             let left = rect.right - dropW;
             if (left < 8) left = 8;
             dropdown.style.position = 'fixed';
@@ -79,6 +100,8 @@
             dropdown.style.left = left + 'px';
             dropdown.style.right = 'auto';
             dropdown.style.maxWidth = dropW + 'px';
+            dropdown.style.minWidth = '0';
+            if (groups) dropdown.style.width = dropW + 'px';
         }
 
         function resetSearch() {
@@ -134,18 +157,82 @@
             onChange && onChange(new Set(state.selected));
         });
 
+        function itemHtml(it) {
+            const on = state.selected.has(it.value);
+            return `
+                <div class="ms-item${on ? ' is-on' : ''}${it.cold ? ' is-cold' : ''}${groups ? ' ms-item--grouped' : ''}" data-v="${encodeURIComponent(it.value)}">
+                    <span class="ms-check"></span>
+                    <span class="ms-item-label">${it.label}</span>
+                    ${it.meta ? `<span class="ms-item-meta">${it.meta}</span>` : ''}
+                </div>
+            `;
+        }
+
+        function groupedHtml(shown) {
+            const searching = !!query.trim();
+            return groups.map(g => {
+                const inGroup = shown.filter(it => it.group === g);
+                if (!inGroup.length) return '';
+                const all = state.items.filter(it => it.group === g);
+                const nOn = all.filter(it => state.selected.has(it.value)).length;
+                const st = nOn === 0 ? '' : nOn === all.length ? ' is-on' : ' is-part';
+                const open = searching || expanded.has(g);
+                const showAll = searching || showCold.has(g);
+                // A selected item always shows, even if it's cold.
+                const hot = inGroup.filter(it => !it.cold || state.selected.has(it.value));
+                const cold = inGroup.filter(it => it.cold && !state.selected.has(it.value));
+                const active = all.filter(it => !it.cold).length;
+                const gEnc = encodeURIComponent(g);
+                let html = `
+                    <div class="ms-group${st}" data-g="${gEnc}">
+                        <span class="ms-check" data-gcheck="${gEnc}" role="checkbox" aria-label="Select all ${g}"></span>
+                        <span class="ms-group-name">${g}</span>
+                        <span class="ms-item-meta">${active} of ${all.length} active</span>
+                        <span class="ms-caret">${open ? '\u25BE' : '\u25B8'}</span>
+                    </div>`;
+                if (open) {
+                    html += (showAll ? inGroup : hot).map(itemHtml).join('');
+                    if (!showAll && cold.length) {
+                        html += `<div class="ms-more" data-more="${gEnc}">Show ${cold.length} more not caught lately</div>`;
+                    }
+                }
+                return html;
+            }).join('');
+        }
+
         function render() {
             const shown = visibleItems();
-            list.innerHTML = shown.length ? shown.map(it => {
-                const on = state.selected.has(it.value);
-                return `
-                    <div class="ms-item${on ? ' is-on' : ''}" data-v="${encodeURIComponent(it.value)}">
-                        <span class="ms-check"></span>
-                        <span class="ms-item-label">${it.label}</span>
-                        ${it.meta ? `<span class="ms-item-meta">${it.meta}</span>` : ''}
-                    </div>
-                `;
-            }).join('') : '<div class="ms-empty">No matches</div>';
+            list.innerHTML = !shown.length ? '<div class="ms-empty">No matches</div>'
+                : groups ? groupedHtml(shown)
+                : shown.map(itemHtml).join('');
+
+            if (groups) {
+                list.querySelectorAll('[data-gcheck]').forEach(el => {
+                    el.addEventListener('click', e => {
+                        e.stopPropagation();
+                        const g = decodeURIComponent(el.dataset.gcheck);
+                        const members = state.items.filter(it => it.group === g);
+                        const allOn = members.every(it => state.selected.has(it.value));
+                        members.forEach(it => allOn ? state.selected.delete(it.value) : state.selected.add(it.value));
+                        expanded.add(g);
+                        render();
+                        onChange && onChange(new Set(state.selected));
+                    });
+                });
+                list.querySelectorAll('.ms-group').forEach(el => {
+                    el.addEventListener('click', () => {
+                        const g = decodeURIComponent(el.dataset.g);
+                        if (expanded.has(g)) expanded.delete(g); else expanded.add(g);
+                        render();
+                    });
+                });
+                list.querySelectorAll('[data-more]').forEach(el => {
+                    el.addEventListener('click', () => {
+                        showCold.add(decodeURIComponent(el.dataset.more));
+                        render();
+                    });
+                });
+            }
 
             list.querySelectorAll('.ms-item').forEach(el => {
                 el.addEventListener('click', () => {
