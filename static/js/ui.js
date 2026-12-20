@@ -11,10 +11,13 @@
     //   items:     Array<{ value: string, label: string, meta?: string }>
     //   selected:  Set<string> initial selection
     //   onChange:  (selected: Set<string>) => void
+    //   single:    optional; true = pick at most one item (clicking an item
+    //              replaces the selection and closes the dropdown; no badge)
     //
     // Returns: { setItems(items), getSelected(), setSelected(values), clear(), setLabel(text) }
     function makeMultiSelect(opts) {
         const { container, label, onChange } = opts;
+        const single = !!opts.single;
         const state = {
             items: opts.items || [],
             selected: opts.selected || new Set()
@@ -34,7 +37,7 @@
                 <div class="ms-dd-top">
                     <div class="ms-dd-header">
                         <span>${label}</span>
-                        <span class="ms-clear">Clear all</span>
+                        <span class="ms-clear">${single ? 'Clear' : 'Clear all'}</span>
                     </div>
                     <div class="ms-search-wrap">
                         <input class="ms-search" type="search" placeholder="Search ${label.toLowerCase()}…"
@@ -148,14 +151,16 @@
                 el.addEventListener('click', () => {
                     const v = decodeURIComponent(el.dataset.v);
                     if (state.selected.has(v)) state.selected.delete(v);
+                    else if (single) state.selected = new Set([v]);
                     else state.selected.add(v);
                     render();
+                    if (single) closeDropdown();
                     onChange && onChange(new Set(state.selected));
                 });
             });
 
             // Badge
-            if (state.selected.size) {
+            if (state.selected.size && !single) {
                 badge.textContent = state.selected.size;
                 badge.hidden = false;
             } else {

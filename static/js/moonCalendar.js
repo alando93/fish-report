@@ -47,15 +47,14 @@
                 <div class="cal-body">
                     <div class="cal-control-row">
                         <label>Month</label>
-                        <input type="month" id="mc-month" value="${_mc.month}">
+                        <div class="date-group">
+                            <button id="mc-prev" aria-label="Previous month">&#8249;</button>
+                            <input type="month" id="mc-month" value="${_mc.month}">
+                            <button id="mc-next" aria-label="Next month">&#8250;</button>
+                        </div>
 
                         <label style="margin-left: var(--space-3);">Boat</label>
-                        <select id="mc-boat">
-                            <option value="">— Select a boat —</option>
-                            ${_mc.allBoats.map(b =>
-                                `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`
-                            ).join('')}
-                        </select>
+                        <div id="mc-boat-ms"></div>
 
                         <label style="margin-left: var(--space-3);">Species</label>
                         <div id="mc-species-ms"></div>
@@ -77,10 +76,24 @@
             _mc.month = e.target.value || _mc.month;
             renderGrid();
         });
-        document.getElementById('mc-boat').addEventListener('change', e => {
-            _mc.boat = e.target.value || '';
-            renderGrid();
+        // Prev/next only change the month; boat + species filters live in _mc
+        // and the multi-select, so renderGrid() picks them up untouched.
+        document.getElementById('mc-prev').addEventListener('click', () => shiftMonth(-1));
+        document.getElementById('mc-next').addEventListener('click', () => shiftMonth(1));
+        // Boat picker: the shared searchable dropdown in single-pick mode.
+        const boatMS = UI.makeMultiSelect({
+            container: document.getElementById('mc-boat-ms'),
+            label: 'Boat',
+            single: true,
+            items: _mc.allBoats.map(b => ({ value: b, label: escapeHtml(b) })),
+            selected: new Set(),
+            onChange: sel => {
+                _mc.boat = [...sel][0] || '';
+                boatMS.setLabel(_mc.boat || 'Select a boat');
+                renderGrid();
+            }
         });
+        boatMS.setLabel('Select a boat');
         _mc.speciesMS = UI.makeMultiSelect({
             container: document.getElementById('mc-species-ms'),
             label: 'Filter species',
@@ -91,6 +104,15 @@
 
         renderGrid();
     };
+
+    function shiftMonth(n) {
+        const [y, m] = _mc.month.split('-').map(Number);
+        if (!y || !m) return;
+        const d = new Date(Date.UTC(y, m - 1 + n, 1));
+        _mc.month = d.toISOString().slice(0, 7);
+        document.getElementById('mc-month').value = _mc.month;
+        renderGrid();
+    }
 
     // --- Grid rendering ----------------------------------------------------
 

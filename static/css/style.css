@@ -809,6 +809,13 @@
     min-height: 32px;
 }
 
+.cal-control-row .date-group input[type="month"] {
+    border: none;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+}
+
 .cal-grid-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
