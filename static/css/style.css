@@ -1197,31 +1197,6 @@
 .tro-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .tro-chart { position: relative; width: 100%; }
 
-.tro-mults {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-}
-.tro-mult {
-    display: block;
-    width: 100%;
-    text-align: left;
-    font: inherit;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border-soft);
-    border-radius: var(--radius-md);
-    padding: var(--space-2) var(--space-3) var(--space-1);
-    cursor: pointer;
-}
-.tro-mult:hover, .tro-mult:focus-visible { border-color: var(--accent); outline: none; }
-.tro-mult-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.tro-mult-name { font-weight: 600; font-size: var(--font-body); }
-.tro-mult-val { font-size: 18px; font-weight: 600; }
-.tro-mult-cmp { display: block; font-size: var(--font-sm); color: var(--fg-muted); min-height: 14px; }
-.tro-mult svg { display: block; width: 100%; height: 64px; margin-top: var(--space-1); }
-
 .tro-types { width: 100%; border-collapse: collapse; font-size: var(--font-body); }
 .tro-types th {
     text-align: left; font-size: var(--font-sm); font-weight: 500; color: var(--fg-muted);
@@ -1244,19 +1219,26 @@
 .tr-boat-sub { font-size: var(--font-md); color: var(--fg-muted); }
 .tr-boat-label { font-size: var(--font-sm); color: var(--fg-muted); margin: var(--space-2) 0 var(--space-1); }
 .tr-boat-trips {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: var(--space-1) var(--space-2);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+    overflow: hidden;
 }
+/* One row per trip, newest first: date | anglers + rate | top catches. */
 .tr-boat-trip {
-    display: flex; flex-direction: column; gap: 1px;
+    display: grid;
+    grid-template-columns: minmax(170px, 1.1fr) minmax(200px, 1.2fr) 3fr;
+    gap: 2px var(--space-3);
+    align-items: baseline;
+    width: 100%;
     text-align: left; font: inherit; color: inherit; background: var(--bg);
-    border: 1px solid var(--border-soft); border-radius: var(--radius-md);
-    padding: var(--space-2) var(--space-3); cursor: pointer; min-width: 0;
+    border: 0; border-top: 1px solid var(--border-soft);
+    padding: 8px var(--space-3); cursor: pointer; min-width: 0;
 }
-.tr-boat-trip:hover, .tr-boat-trip:focus-visible { border-color: var(--accent); outline: none; }
-.tr-boat-when { font-size: var(--font-body); }
-.tr-boat-stats { font-size: var(--font-md); color: var(--fg-muted); }
+.tr-boat-trip:first-child { border-top: 0; }
+.tr-boat-trip:nth-child(even) { background: var(--bg-subtle); }
+.tr-boat-trip:hover, .tr-boat-trip:focus-visible { background: var(--accent-bg); outline: none; }
+.tr-boat-when { font-size: var(--font-body); white-space: nowrap; }
+.tr-boat-stats { font-size: var(--font-md); color: var(--fg-muted); white-space: nowrap; }
 .tr-boat-stats b { color: var(--fg); }
 .tr-boat-catch { font-size: var(--font-md); color: var(--fg-muted); }
 .tr-boat-catch b { color: var(--fg); font-weight: 600; }
@@ -1271,8 +1253,35 @@
     .trends-body.is-folded #tr-picker-hint-row,
     .trends-body.is-folded #tr-metric-hint-row,
     .trends-body.is-folded #tr-attribution-row { display: none; }
-    .tr-boat-trips { grid-template-columns: 1fr; }
+    .tr-boat-trip { grid-template-columns: 1fr; gap: 1px; }
+    .tr-boat-stats { white-space: normal; }
 }
+
+/* All species view: trip type filter */
+.tro-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--space-3); }
+.tro-filter-label { font-size: var(--font-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-subtle); margin-right: 4px; }
+.tro-filter-hint { font-size: var(--font-sm); color: var(--fg-subtle); }
+.tro-tt, .tro-pill {
+    font: inherit; font-size: var(--font-md); color: var(--fg-muted); background: var(--bg);
+    border: 1px solid var(--border); border-radius: var(--radius-pill);
+    padding: 4px 11px; min-height: 34px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+}
+.tro-tt span, .tro-pill span { color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+.tro-tt.is-on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tro-tt.is-on span { color: var(--accent); }
+
+/* All species view: what's showing up over time */
+.tro-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.tro-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.tro-seg button { font: inherit; font-size: var(--font-md); background: var(--bg); color: var(--fg); border: 0; border-left: 1px solid var(--border); padding: 4px 12px; min-height: 32px; cursor: pointer; }
+.tro-seg button:first-child { border-left: 0; }
+.tro-seg button.is-on { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.tro-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-1) 0 var(--space-2); }
+.tro-pill { font-size: var(--font-sm); min-height: 30px; padding: 3px 10px 3px 8px; }
+.tro-pill i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); display: inline-block; }
+.tro-pill.is-on { color: var(--fg); font-weight: 600; border-color: var(--fg-subtle); }
+.tro-pill.is-on i { border-color: transparent; }
+.tro-pill-more { color: var(--accent); }
 
 /* Bite board (All species view) */
 .tro-bites {
@@ -1327,7 +1336,6 @@
     .tro-tile:last-child { grid-column: span 2; }
     .tro-tile-value { font-size: 22px; }
     .tro-card { padding: var(--space-3); }
-    .tro-mults { grid-template-columns: 1fr; }
     .tro-bites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tro-bite-head { flex-direction: column; align-items: flex-start; gap: 2px; }
     .tro-bite-big { font-size: 22px; }

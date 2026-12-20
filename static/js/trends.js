@@ -1170,10 +1170,6 @@
         set('tr-metric-hint-row', ov || _tr.metric !== 'perAngler');
     }
 
-    function drillIntoFamily(family) {
-        drillInto(_tr.allSpecies.filter(sp => SpeciesFamilies.familyOf(sp) === family));
-    }
-
     // Overview card -> regular chart of those species.
     function drillInto(members) {
         if (!members.length) return;
@@ -1189,7 +1185,6 @@
             applyOverviewUI(true);
             TrendsOverview.render(document.getElementById('tr-overview'), _tr.reports, {
                 boats: _tr.boatsMS.getSelected(),
-                onPickFamily: drillIntoFamily,
                 onPickSpecies: sp => drillInto([sp]),
                 onShowBoats: sp => window._rtShowSpecies && window._rtShowSpecies(sp)
             });

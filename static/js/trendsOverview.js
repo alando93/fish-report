@@ -8,9 +8,13 @@
 //   2. Quality + activity: weekly fish per angler/day and trips per week,
 //      last 52 weeks vs the 52 before. Two charts on one timeline, never
 //      one chart with two y-axes.
-//   3. Family panels: % of trips catching each species family, weekly.
-//      Tapping one drills into that family in the regular chart.
+//   3. What's showing up over time: % of trips catching each species
+//      group and each species, by week (last 52) or month (all data).
 //   4. Trip types: what each kind of trip produced in the last 30 days.
+//
+// A Trip types filter at the top (Half day, 3/4 day, ...) narrows every
+// block to those trips, denominators included: "% of trips" means % of the
+// picked types' trips.
 //
 // Everything is per TRIP (date + boat + trip string), as reported: a trip's
 // catch lands on its return date, matching Daily Reports. Lobster trips are
@@ -25,6 +29,11 @@
 
     const DAY = 86400000;
     let _charts = [];   // Chart.js instances to destroy on re-render
+    // View state that outlives a re-render: the trip type filter, Week/Month
+    // for the showing-up charts, and which lines those charts show.
+    const _ui = { types: new Set(), per: 'week', famOn: null, spSel: null, spColor: {}, spMore: false };
+    let _last = null;   // [el, reports, opts] of the last render, to re-render on a control change
+    const PALETTE_N = 8;
 
     const esc = s => String(s).replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -160,12 +169,18 @@
 
     function render(el, reports, opts) {
         opts = opts || {};
+        _last = [el, reports, opts];
         _charts.forEach(c => c.destroy());
         _charts = [];
 
         const end = reports.reduce((m, r) => (r.date && r.date > m ? r.date : m), '');
         if (!end) { el.innerHTML = '<div class="trends-empty">No report data.</div>'; return; }
-        const trips = buildTrips(reports, opts.boats);
+        // Trip type filter: everything below, denominators included, only
+        // sees trips of the picked types. Empty = all types.
+        const allTrips = buildTrips(reports, opts.boats);
+        const trips = _ui.types.size ? allTrips.filter(t => _ui.types.has(t.type)) : allTrips;
+        const typeCounts30 = {};
+        allTrips.forEach(t => { if (t.date >= isoMinus(end, 29)) typeCounts30[t.type] = (typeCounts30[t.type] || 0) + 1; });
         const weeks = byWeek(trips, end, 104);
         const W0 = stats(weeks[0]), LY0 = stats(weeks[52]);
         const hasLY = weeks.slice(52).some(w => w.length);
@@ -223,16 +238,33 @@
               ` The fleet ran <b>${sum(tripsN, 4)} trips</b>` + (last4LY ? ` (vs ${sum(tripsLY, 4)}).` : '.')
             : 'No trips in the last 4 weeks.';
 
-        // --- 3. families
-        const famRows = fams.map(f => ({
-            f,
-            cur: idx.map(i => famShare(weeks[i], f)),
-            ly: idx.map(i => famShare(weeks[i + 52], f))
-        // Only families that matter here: caught on at least 8% of trips in
-        // some week of either year.
-        })).filter(r => Math.max(0, ...r.cur.filter(v => v != null), ...r.ly.filter(v => v != null)) >= 0.08);
-        famRows.sort((a, b) => (b.cur[51] || 0) - (a.cur[51] || 0));
-        const famMax = Math.max(0.05, ...famRows.flatMap(r => [...r.cur, ...r.ly].filter(v => v != null)));
+        // --- 3. showing up over time: % of trips by family and by species,
+        // per week (last 52) or per calendar month (all data).
+        const periods = showingUpPeriods(trips, weeks, end);
+        const lastFull = periods.filter(p => !p.partial && p.n).pop() || periods[periods.length - 1];
+        const share = (p, kind, k) => p && p.n ? (p[kind][k] || 0) / p.n : null;
+        const peak = (kind, k) => Math.max(0, ...periods.map(p => share(p, kind, k) || 0));
+        const byLatest = kind => (a, b) => (share(lastFull, kind, b) || 0) - (share(lastFull, kind, a) || 0);
+        // Families on at least 10% of trips in some period; color by registry order.
+        const showFams = fams.filter(f => peak('fam', f) >= 0.1);
+        const famColor = {};
+        showFams.forEach((f, i) => { famColor[f] = palette(i); });
+        if (!_ui.famOn) _ui.famOn = new Set(showFams.slice().sort(byLatest('fam')).slice(0, 5));
+        const showSp = [...new Set(periods.flatMap(p => Object.keys(p.sp)))]
+            .filter(sp => peak('sp', sp) >= 0.1).sort(byLatest('sp')).slice(0, 24);
+        if (!_ui.spSel) { _ui.spSel = showSp.slice(0, 5); _ui.spColor = {}; }
+        _ui.spSel = _ui.spSel.filter(sp => showSp.includes(sp));
+        // A species keeps its color while it's picked; a new pick takes the
+        // first free one, so adding or removing never repaints the others.
+        _ui.spSel.forEach(sp => {
+            if (_ui.spColor[sp]) return;
+            const used = new Set(_ui.spSel.map(x => _ui.spColor[x]).filter(Boolean));
+            _ui.spColor[sp] = Array.from({ length: PALETTE_N }, (_, i) => palette(i)).find(c => !used.has(c));
+        });
+        const spChips = _ui.spMore ? showSp : showSp.filter((sp, i) => i < 8 || _ui.spSel.includes(sp));
+        const perWord = _ui.per === 'week' ? 'week' : 'month';
+        const chip = (kind, k, on, color) => `<button type="button" class="tro-pill${on ? ' is-on' : ''}" data-${kind}="${esc(k)}" aria-pressed="${on}">
+            <i style="${on ? `background:${color}` : ''}"></i>${esc(k)} <span>${pct(share(lastFull, kind === 'fam' ? 'fam' : 'sp', k))}</span></button>`;
 
         // --- 4. trip types, last 30 days
         const cutoff = isoMinus(end, 29);
@@ -250,11 +282,23 @@
         const scope = opts.boats && opts.boats.size
             ? `${opts.boats.size === 1 ? esc([...opts.boats][0]) : opts.boats.size + ' boats'}`
             : 'All boats';
+        const typeScope = _ui.types.size
+            ? TripDuration.TRIP_TYPES.filter(t => _ui.types.has(t)).join(' + ') + ' trips'
+            : 'All trip types';
+        const ofTrips = _ui.types.size ? `of ${typeScope.replace(/ trips$/, '')} trips` : 'of trips';
 
         el.innerHTML = `
             <div class="tro">
+                <div class="tro-filter" role="group" aria-label="Trip types">
+                    <span class="tro-filter-label">Trip types</span>
+                    <button type="button" class="tro-tt${_ui.types.size ? '' : ' is-on'}" data-tt="" aria-pressed="${!_ui.types.size}">All</button>
+                    ${TripDuration.TRIP_TYPES.filter(t => typeCounts30[t] || _ui.types.has(t)).map(t => `
+                        <button type="button" class="tro-tt${_ui.types.has(t) ? ' is-on' : ''}" data-tt="${esc(t)}" aria-pressed="${_ui.types.has(t)}">${esc(t)} <span>${typeCounts30[t] || 0}</span></button>`).join('')}
+                    <span class="tro-filter-hint">trips in the last 30 days · every number below counts only the picked types</span>
+                </div>
+
                 <div class="tro-intro">
-                    <b>All species · ${scope}.</b>
+                    <b>All species · ${scope} · ${esc(typeScope)}.</b>
                     Last 7 days (${fmtDay(isoMinus(end, 6))} – ${fmtDay(end)}) against the same week last year.
                     Pick species above, or tap any card below, to drill in.
                 </div>
@@ -314,23 +358,21 @@
                 </div>
 
                 <div class="tro-card">
-                    <div class="tro-card-title">Which families are showing up</div>
-                    <div class="tro-sub">% of trips that caught at least one · weekly · last 52 weeks${hasLY ? ' · gray = a year earlier' : ''} · <b>tap a family to drill in</b></div>
-                    <div class="tro-mults">
-                        ${famRows.map(r => {
-                            const now = r.cur[51], ly = r.ly[51];
-                            const d = now != null && ly != null ? Math.round((now - ly) * 100) : null;
-                            const cmp = d == null ? (hasLY ? 'no trips the same week last year' : '')
-                                : d === 0 ? 'same as last year'
-                                : `<span class="${d > 0 ? 'tro-up' : 'tro-down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} pts</span> vs same week last year`;
-                            return `
-                                <button class="tro-mult" data-family="${esc(r.f)}" type="button">
-                                    <span class="tro-mult-head"><span class="tro-mult-name">${esc(r.f)}</span><span class="tro-mult-val">${pct(now)}</span></span>
-                                    <span class="tro-mult-cmp">${cmp}</span>
-                                    ${sparkSvg(r.cur, r.ly, famMax)}
-                                </button>`;
-                        }).join('')}
+                    <div class="tro-card-head">
+                        <div class="tro-card-title">What's showing up over time</div>
+                        <div class="tro-seg" role="group" aria-label="Period">
+                            <button type="button" data-per="week" class="${_ui.per === 'week' ? 'is-on' : ''}">Week</button>
+                            <button type="button" data-per="month" class="${_ui.per === 'month' ? 'is-on' : ''}">Month</button>
+                        </div>
                     </div>
+                    <div class="tro-sub">% ${ofTrips} that caught at least one, ${_ui.per === 'week' ? 'each week, last 52 weeks' : 'each month, all data'}. Chips show or hide lines; their number is the latest full ${perWord}.</div>
+                    <p class="tro-headline">${moverText(periods, 'fam', showFams, share, perWord)}</p>
+                    <div class="tro-sub"><b>By species group</b></div>
+                    <div class="tro-pills" data-kind="fam">${showFams.map(f => chip('fam', f, _ui.famOn.has(f), famColor[f])).join('')}</div>
+                    <div class="tro-chart" style="height:280px"><canvas id="tro-fam"></canvas></div>
+                    <div class="tro-sub" style="margin-top:var(--space-4)"><b>By species</b> · up to 8 at a time</div>
+                    <div class="tro-pills" data-kind="sp">${spChips.map(sp => chip('sp', sp, _ui.spSel.includes(sp), _ui.spColor[sp])).join('')}${showSp.length > 8 ? `<button type="button" class="tro-pill tro-pill-more" data-more="1">${_ui.spMore ? 'Fewer' : `+${showSp.length - spChips.length} more`}</button>` : ''}</div>
+                    <div class="tro-chart" style="height:280px"><canvas id="tro-sp"></canvas></div>
                 </div>
 
                 <div class="tro-card">
@@ -407,9 +449,33 @@
             draw();
         }
 
-        el.querySelectorAll('.tro-mult').forEach(btn => {
-            btn.addEventListener('click', () => opts.onPickFamily && opts.onPickFamily(btn.dataset.family));
+        const rerender = () => render(..._last);
+        el.querySelector('.tro-filter').addEventListener('click', e => {
+            const b = e.target.closest('[data-tt]');
+            if (!b) return;
+            const t = b.dataset.tt;
+            if (!t) _ui.types.clear();
+            else if (_ui.types.has(t)) _ui.types.delete(t);
+            else _ui.types.add(t);
+            rerender();
         });
+        el.querySelectorAll('[data-per]').forEach(b => b.addEventListener('click', () => {
+            if (_ui.per === b.dataset.per) return;
+            _ui.per = b.dataset.per;
+            rerender();
+        }));
+        el.querySelectorAll('.tro-pills').forEach(box => box.addEventListener('click', e => {
+            if (e.target.closest('[data-more]')) { _ui.spMore = !_ui.spMore; rerender(); return; }
+            const f = e.target.closest('[data-fam]');
+            if (f) { const k = f.dataset.fam; _ui.famOn.has(k) ? _ui.famOn.delete(k) : _ui.famOn.add(k); rerender(); return; }
+            const sp = e.target.closest('[data-sp]');
+            if (sp) {
+                const k = sp.dataset.sp;
+                if (_ui.spSel.includes(k)) { _ui.spSel = _ui.spSel.filter(x => x !== k); delete _ui.spColor[k]; }
+                else if (_ui.spSel.length < PALETTE_N) _ui.spSel.push(k);
+                rerender();
+            }
+        }));
 
         // Charts (Chart.js), one shared timeline.
         if (typeof Chart === 'undefined') return;
@@ -434,8 +500,8 @@
             data: {
                 labels,
                 datasets: [
-                    { label: 'This year', data: rate, borderColor: main, backgroundColor: main, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, tension: 0.25, spanGaps: true },
-                    ...(hasLY ? [{ label: 'Year before', data: rateLY, borderColor: ref, backgroundColor: ref, borderWidth: 2, pointRadius: 0, pointHoverRadius: 3, tension: 0.25, spanGaps: true }] : [])
+                    { label: 'This year', data: rate, borderColor: main, backgroundColor: main, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, tension: 0, spanGaps: true },
+                    ...(hasLY ? [{ label: 'Year before', data: rateLY, borderColor: ref, backgroundColor: ref, borderWidth: 2, pointRadius: 0, pointHoverRadius: 3, tension: 0, spanGaps: true }] : [])
                 ]
             },
             options: { ...common, plugins: { ...common.plugins, tooltip: { callbacks: {
@@ -448,11 +514,109 @@
                 labels,
                 datasets: [
                     { type: 'bar', label: 'Trips', data: tripsN, backgroundColor: main + '73', borderRadius: 3, barPercentage: 0.85, categoryPercentage: 1 },
-                    ...(hasLY ? [{ type: 'line', label: 'Year before', data: tripsLY, borderColor: ref, borderWidth: 2, pointRadius: 0, tension: 0.25 }] : [])
+                    ...(hasLY ? [{ type: 'line', label: 'Year before', data: tripsLY, borderColor: ref, borderWidth: 2, pointRadius: 0, tension: 0 }] : [])
                 ]
             },
             options: common
         }));
+
+        const showingUp = (id, kind, keys, colorOf) => {
+            const plabels = periods.map(p => p.k);
+            _charts.push(new Chart(document.getElementById(id), {
+                type: 'line',
+                data: {
+                    labels: plabels,
+                    datasets: keys.map(k => ({
+                        label: k, borderColor: colorOf(k), backgroundColor: colorOf(k),
+                        data: periods.map(p => { const v = share(p, kind, k); return v == null ? null : Math.round(v * 1000) / 10; }),
+                        borderWidth: 2, pointRadius: _ui.per === 'month' ? 3 : 0, pointHoverRadius: 4, tension: 0, spanGaps: false
+                    }))
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            itemSort: (a, b) => b.parsed.y - a.parsed.y,
+                            callbacks: {
+                                title: it => { const p = periods[it[0].dataIndex]; return `${periodTitle(p)} · ${p.n} trip${p.n === 1 ? '' : 's'}`; },
+                                label: c => { const p = periods[c.dataIndex]; return ` ${c.dataset.label}: ${Math.round(c.parsed.y)}% (${p[kind][c.dataset.label] || 0} of ${p.n} trips)`; }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8, color: '#888', font: { size: 11 },
+                             callback: (v, i) => periodTick(periods[i]) } },
+                        y: { min: 0, max: 100, grid: { color: '#f0f0f0' }, ticks: { stepSize: 25, callback: v => v + '%', color: '#888', font: { size: 11 } } }
+                    }
+                }
+            }));
+        };
+        showingUp('tro-fam', 'fam', showFams.filter(f => _ui.famOn.has(f)), f => famColor[f]);
+        showingUp('tro-sp', 'sp', _ui.spSel, sp => _ui.spColor[sp]);
+    }
+
+    function palette(i) { return cssVar(`--chart-${(i % PALETTE_N) + 1}`, '#555'); }
+
+    // Week (last 52, 7-day windows ending on the latest report) or calendar
+    // month (all data; the current month is flagged partial). Per period:
+    // trips, and trips that caught each family / species.
+    function showingUpPeriods(trips, weeks, end) {
+        const tally = (k, ts, extra) => {
+            const p = { k, n: ts.length, fam: {}, sp: {}, ...extra };
+            ts.forEach(t => {
+                t.fams.forEach(f => { p.fam[f] = (p.fam[f] || 0) + 1; });
+                t.sp.forEach((_, sp) => { p.sp[sp] = (p.sp[sp] || 0) + 1; });
+            });
+            return p;
+        };
+        if (_ui.per === 'week') {
+            return Array.from({ length: 52 }, (_, k) => 51 - k)
+                .map(i => tally(isoMinus(end, i * 7), weeks[i], { start: isoMinus(end, i * 7 + 6) }));
+        }
+        const byMonth = {};
+        trips.forEach(t => { (byMonth[t.date.slice(0, 7)] = byMonth[t.date.slice(0, 7)] || []).push(t); });
+        const keys = Object.keys(byMonth).sort();
+        if (!keys.length) return [];
+        // Every month from first to last, so a month with no trips is a gap.
+        const out = [];
+        for (let [y, m] = keys[0].split('-').map(Number); ; ) {
+            const k = `${y}-${String(m).padStart(2, '0')}`;
+            out.push(tally(k, byMonth[k] || [], { partial: k === end.slice(0, 7) }));
+            if (k === keys[keys.length - 1]) break;
+            if (++m > 12) { m = 1; y++; }
+        }
+        return out;
+    }
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    function periodTitle(p) {
+        if (!p) return '';
+        if (p.start) return `Week of ${fmtDay(p.start)} – ${fmtDay(p.k)}`;
+        return `${MONTHS[+p.k.slice(5) - 1]} ${p.k.slice(0, 4)}${p.partial ? ' (so far)' : ''}`;
+    }
+    function periodTick(p) {
+        if (!p) return '';
+        return p.start ? fmtDay(p.k) : `${MONTHS[+p.k.slice(5) - 1]} ${p.k.slice(2, 4)}`;
+    }
+
+    // "In Nov 2026, Rockfish & bottom was caught on 81% of the 338 trips.
+    // Biggest change from the month before: ..." Latest two full periods.
+    function moverText(periods, kind, keys, share, perWord) {
+        const full = periods.filter(p => !p.partial && p.n);
+        if (!full.length || !keys.length) return 'No trips in this range.';
+        const b = full[full.length - 1], a = full.length > 1 ? full[full.length - 2] : null;
+        const top = keys.map(k => ({ k, v: share(b, kind, k) || 0 })).sort((x, y) => y.v - x.v)[0];
+        const when = b.start ? 'the latest week' : periodTitle(b);
+        let s = `In ${when}, <b>${esc(top.k)}</b> was caught on <b>${pct(top.v)}</b> of the ${b.n} trips.`;
+        if (a && a.n >= 5 && b.n >= 5) {
+            const mv = keys.map(k => ({ k, d: (share(b, kind, k) || 0) - (share(a, kind, k) || 0) }))
+                .filter(x => Math.abs(x.d) >= 0.1).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2);
+            s += mv.length ? ` Biggest change from the ${perWord} before: ` + mv.map(x =>
+                `${esc(x.k)} <span class="${x.d > 0 ? 'tro-up' : 'tro-down'}">${x.d > 0 ? '▲' : '▼'} ${Math.round(Math.abs(x.d) * 100)} pts</span>`).join(', ') + '.'
+                : ` No group moved 10 points from the ${perWord} before.`;
+        }
+        return s;
     }
 
     global.TrendsOverview = { render };
