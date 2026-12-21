@@ -127,8 +127,14 @@ window._rtJumpToDate = function (date) {
 // species filter, so the pick is applied after the date change.
 window._rtShowSpecies = function (sp) {
     if (!sp || !_rt.speciesFilter) return;
-    const date = _rt.allReports.reduce((m, r) =>
-        (r.species === sp && r.count > 0 && r.date > m ? r.date : m), '');
+    const latest = ok => _rt.allReports.reduce((m, r) =>
+        (r.species === sp && r.count > 0 && r.date > m && ok(r) ? r.date : m), '');
+    // Stay within the picked landings when they caught it; otherwise show all.
+    let date = _rt.landings.size ? latest(r => _rt.landings.has(r.landing)) : '';
+    if (!date) {
+        date = latest(() => true);
+        if (date && _rt.landings.size) { _rt.landings = new Set(); _rtSaveLandings(); }
+    }
     if (!date) return;
     _switchTab('daily', true);
     _rtChangeDate(date);
@@ -260,7 +266,9 @@ let _rt = {
     currentDate: '',
     minDate: '',
     maxDate: '',
-    speciesFilter: null // UI.makeMultiSelect handle
+    speciesFilter: null, // UI.makeMultiSelect handle
+    landingFilter: null, // UI.makeMultiSelect handle
+    landings: new Set()  // picked landings; kept across dates, saved per region
 };
 
 function initReportsTable(reports) {
@@ -294,6 +302,7 @@ function initReportsTable(reports) {
                         <button id="rt-next" aria-label="Next day">&#8250;</button>
                     </div>
                     <button id="rt-latest" class="btn">Latest</button>
+                    <div id="rt-landing-filter"></div>
                     <div id="rt-species-filter"></div>
                 </div>
             </div>
@@ -313,6 +322,12 @@ function initReportsTable(reports) {
     // species breakdown. One delegated listener, since rt-card is rebuilt
     // on every date change. Mirrors _rtJumpToDate in the other direction.
     document.getElementById('rt-card').addEventListener('click', e => {
+        if (e.target.closest('.rt-clear-landings')) {
+            _rt.landings = new Set();
+            _rtSaveLandings();
+            _rtChangeDate(_rt.currentDate);
+            return;
+        }
         const link = e.target.closest('.rt-trends-link');
         if (!link) return;
         e.preventDefault();
@@ -331,7 +346,48 @@ function initReportsTable(reports) {
         onChange: () => _rtApplyFilter()
     });
 
+    // Landing filter: unlike species it sticks across dates, and is saved per
+    // region, since you usually fish out of the same landing or two.
+    _rt.landings = _rtLoadLandings();
+    _rt.landingFilter = UI.makeMultiSelect({
+        container: document.getElementById('rt-landing-filter'),
+        label: 'Landings',
+        items: [],
+        selected: new Set(_rt.landings),
+        onChange: sel => {
+            _rt.landings = sel;
+            _rtSaveLandings();
+            _rtChangeDate(_rt.currentDate, { keepSpecies: true });
+        }
+    });
+
     _rtChangeDate(_rt.currentDate);
+}
+
+function _rtLandingKey() { return `rt-landings-${_rt.region}`; }
+function _rtLoadLandings() {
+    try {
+        const known = new Set(_rt.allReports.map(r => r.landing).filter(Boolean));
+        const saved = JSON.parse(localStorage.getItem(_rtLandingKey()) || '[]');
+        return new Set(saved.filter(l => known.has(l)));
+    } catch (e) { return new Set(); }
+}
+function _rtSaveLandings() {
+    try { localStorage.setItem(_rtLandingKey(), JSON.stringify([..._rt.landings])); } catch (e) { /* private mode */ }
+}
+
+// Landing picker items for a date: every landing with trips that day, plus any
+// picked landing without trips that day (so the pick isn't dropped), labelled
+// with its trip count.
+function _rtUpdateLandingItems(allTrips) {
+    if (!_rt.landingFilter) return;
+    const counts = {};
+    allTrips.forEach(r => { counts[r.landing] = (counts[r.landing] || 0) + 1; });
+    const names = [...new Set([...Object.keys(counts), ..._rt.landings])].sort();
+    _rt.landingFilter.setItems(names.map(l => ({
+        value: l, label: l, meta: counts[l] ? `${counts[l]} trip${counts[l] === 1 ? '' : 's'}` : 'none'
+    })));
+    _rt.landingFilter.setSelected(_rt.landings);
 }
 
 function _rtCheckDelayedData(lastUpdated) {
@@ -404,8 +460,9 @@ function _rtShiftDay(n) {
     if (next >= _rt.minDate && next <= _rt.maxDate) _rtChangeDate(next);
 }
 
-function _rtChangeDate(date) {
+function _rtChangeDate(date, opts) {
     _rt.currentDate = date;
+    const keepSpecies = opts && opts.keepSpecies && _rt.speciesFilter ? _rt.speciesFilter.getSelected() : null;
 
     const dateInput = document.getElementById('rt-date');
     const prevBtn   = document.getElementById('rt-prev');
@@ -419,8 +476,10 @@ function _rtChangeDate(date) {
     const isLatest = date === _rt.maxDate;
     latestBtn.classList.toggle('btn--active', isLatest);
 
-    // Header
-    const trips = _rtGetTripsForDate(date);
+    // Header (counts follow the landing filter)
+    const allTrips = _rtGetTripsForDate(date);
+    const trips = _rt.landings.size ? allTrips.filter(r => _rt.landings.has(r.landing)) : allTrips;
+    _rtUpdateLandingItems(allTrips);
     const totalFish  = trips.reduce((s, r) => s + r.catch.reduce((a, c) => a + c.cnt, 0), 0);
     const totalTrips = trips.length;
     const dt = new Date(date + 'T12:00:00Z');
@@ -436,8 +495,11 @@ function _rtChangeDate(date) {
         isLatest ? 'Counts for today' : `Counts for ${fmtDate}`;
 
     const subEl = document.getElementById('rt-sub');
+    const scope = _rt.landings.size ? ` at ${_rt.landings.size === 1 ? [..._rt.landings][0] : _rt.landings.size + ' landings'} (of ${allTrips.length})` : '';
     if (trips.length) {
-        subEl.innerHTML = `${fmtDate} \u2014 ${totalTrips} trip${totalTrips !== 1 ? 's' : ''} \u00B7 ${totalFish.toLocaleString()} fish${moonHtml}`;
+        subEl.innerHTML = `${fmtDate} \u2014 ${totalTrips} trip${totalTrips !== 1 ? 's' : ''}${scope} \u00B7 ${totalFish.toLocaleString()} fish${moonHtml}`;
+    } else if (allTrips.length) {
+        subEl.innerHTML = `${fmtDate} \u2014 no trips${scope}${moonHtml}`;
     } else {
         subEl.innerHTML = `${fmtDate} \u2014 no data scraped for this date${moonHtml}`;
     }
@@ -452,8 +514,12 @@ function _rtChangeDate(date) {
     });
     _rt.speciesFilter.clear();
     _rt.speciesFilter.setItems(speciesItems);
+    if (keepSpecies && keepSpecies.size) {
+        const have = new Set(speciesList);
+        _rt.speciesFilter.setSelected([...keepSpecies].filter(sp => have.has(sp)));
+    }
 
-    _rtBuildTable(trips);
+    _rtBuildTable(trips, allTrips.length);
     _rtUpdateLegend(trips);
     _rtApplyFilter();
 }
@@ -478,9 +544,18 @@ function _rtUpdateLegend(trips) {
         ).join('');
 }
 
-function _rtBuildTable(trips) {
+function _rtBuildTable(trips, allCount) {
     const card = document.getElementById('rt-card');
 
+    if (!trips.length && allCount) {
+        card.innerHTML = `
+            <div class="rt-empty">
+                No trips from the picked landing${_rt.landings.size === 1 ? '' : 's'} on this date
+                (${allCount} trip${allCount === 1 ? '' : 's'} at other landings).<br>
+                <button type="button" class="btn rt-clear-landings">Show all landings</button>
+            </div>`;
+        return;
+    }
     if (!trips.length) {
         card.innerHTML = `
             <div class="rt-empty">
