@@ -83,18 +83,39 @@ async function initializeDashboard() {
 
 const TABS = ['daily', 'trends', 'moon'];
 
+// Navigation: every screen has an address (#daily, #moon, #trends,
+// #trends/history, #trends/season, #trends/boat/<name>) and moving between
+// screens pushes a browser history entry, so Back and the iOS edge swipe
+// step back through the site. Back/forward arrive as hashchange and are
+// applied without pushing again. history.state.d counts in-site entries, so
+// on-page "← Back" buttons know whether history.back() stays on the site.
 function initTabs() {
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => _switchTab(btn.dataset.tab, true));
     });
-    window.addEventListener('hashchange', () => {
-        _switchTab(_tabFromHash(), false);
-    });
-    _switchTab(_tabFromHash(), false);
+    window.addEventListener('hashchange', _applyRoute);
+    _applyRoute();
 }
 
-function _tabFromHash() {
+function _applyRoute() {
     const h = (window.location.hash || '').replace(/^#/, '');
+    const tab = _tabFromHash();
+    _switchTab(tab, false);
+    if (tab === 'trends' && typeof window._trApplyRoute === 'function') {
+        window._trApplyRoute(h.split('/').slice(1).join('/'));
+    }
+}
+
+function _navPush(hash, state) {
+    if ((window.location.hash || '').replace(/^#/, '') === hash) return;
+    const d = ((history.state && history.state.d) || 0) + 1;
+    history.pushState({ ...(state || {}), d }, '', '#' + hash);
+}
+window._navPush = _navPush;
+window._navCanGoBack = () => !!(history.state && history.state.d > 0);
+
+function _tabFromHash() {
+    const h = (window.location.hash || '').replace(/^#/, '').split('/')[0];
     return TABS.includes(h) ? h : 'daily';
 }
 
@@ -107,7 +128,7 @@ function _switchTab(tab, updateHash) {
         panel.hidden = panel.dataset.tab !== tab;
     });
     if (updateHash) {
-        history.replaceState(null, '', '#' + tab);
+        _navPush(tab === 'trends' && typeof window._trRoute === 'function' ? window._trRoute() : tab);
     }
     // Let views know they became visible (e.g. Chart.js may need a resize).
     if (tab === 'trends' && window._trOnShow) window._trOnShow();
@@ -331,7 +352,7 @@ function initReportsTable(reports) {
         const link = e.target.closest('.rt-trends-link');
         if (!link) return;
         e.preventDefault();
-        _switchTab('trends', true);
+        _switchTab('trends', false);
         if (typeof window._trFocusBoat === 'function') {
             window._trFocusBoat(decodeURIComponent(link.dataset.boat), _rt.currentDate);
         }

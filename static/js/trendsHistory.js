@@ -45,6 +45,10 @@
     const DAY = 86400000;
     const MAX_LINES = 8;
     const TOP_N = 5;
+    // A Groups line with no breakdown: every fish on every trip (crab,
+    // lobster and squid aren't fish). Per angler/day is over ALL trips, so
+    // it is the plain average catch per angler per day.
+    const ALL_FISH = 'All fish';
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -125,6 +129,7 @@
                 </div>
                 <div class="th-hint"></div>
                 <div class="th-title"></div>
+                <div class="th-avg" hidden></div>
                 <div class="th-chart"><canvas></canvas></div>
                 <div class="th-foot">
                     <span class="th-moon"><span class="th-sw new"></span>new moon (±1 day) <span class="th-sw full"></span>full moon (±1 day)</span>
@@ -233,7 +238,8 @@
                 : '% of trips that caught at least one. Trips counted are the ones passing the filters above.';
             if (st.measure === 'rate') return boats
                 ? `${esc(what === 'any fish' ? 'Fish' : what)} per angler per legal-limit day, over all of the boat's trips (a 3-day trip counts its anglers 3 times).`
-                : 'Fish per angler per legal-limit day, on the trips that caught it (a 3-day trip counts its anglers 3 times).';
+                : 'Fish per angler per legal-limit day, on the trips that caught it (a 3-day trip counts its anglers 3 times).' +
+                  (st.lines === 'groups' ? ' All fish counts every trip, so it is the plain average.' : '');
             return 'Total reported count. It rises and falls with how many boats ran, so compare with % of trips.';
         }
 
@@ -311,6 +317,15 @@
             if (!b.trips.length) return null;
             let hit = 0, catchN = 0, ad = 0;
             const byBoat = {};
+            if (kind === 'groups' && k === ALL_FISH) {
+                b.trips.forEach(t => {
+                    if (t.fish > 0) hit++;
+                    catchN += t.fish; ad += t.anglers * t.limitDays;
+                    byBoat[t.boat] = (byBoat[t.boat] || 0) + t.fish;
+                });
+                const v = st.measure === 'pct' ? hit / b.trips.length * 100 : st.measure === 'rate' ? (ad ? catchN / ad : null) : catchN;
+                return { v, n: b.trips.length, hit, catchN, byBoat, all: true };
+            }
             b.trips.forEach(t => {
                 const c = (kind === 'species' ? t.sp : t.fams).get(k) || 0;
                 if (!c) return;
@@ -322,6 +337,7 @@
         }
 
         function colorFor(kind, k, picked) {
+            if (kind === 'groups' && k === ALL_FISH) return cssVar('--fg', '#363636');
             const map = st.colors[kind];
             Object.keys(map).forEach(x => { if (!picked.includes(x)) delete map[x]; });
             if (!map[k]) {
@@ -347,10 +363,23 @@
             if (kind === 'groups') {
                 const present = new Set();
                 inRange.forEach(t => t.fams.forEach((_, f) => present.add(f)));
-                $('.th-chips').innerHTML = SpeciesFamilies.names.filter(f => present.has(f) || picked.includes(f)).map(f => {
+                const chipColor = f => f === ALL_FISH ? cssVar('--fg', '#363636') : st.colors.groups[f];
+                $('.th-chips').innerHTML = [ALL_FISH, ...SpeciesFamilies.names.filter(f => present.has(f) || picked.includes(f))].map(f => {
                     const on = picked.includes(f);
-                    return `<button type="button" class="tro-pill${on ? ' is-on' : ''}" data-g="${esc(f)}" aria-pressed="${on}"><i style="${on ? `background:${st.colors.groups[f]}` : ''}"></i>${esc(f)}</button>`;
+                    return `<button type="button" class="tro-pill${on ? ' is-on' : ''}${f === ALL_FISH ? ' th-allfish' : ''}" data-g="${esc(f)}" aria-pressed="${on}"><i style="${on ? `background:${chipColor(f)}` : ''}"></i>${esc(f)}</button>`;
                 }).join('') + (explicit ? '' : ` <span class="th-auto">top ${TOP_N} shown · tap to change</span>`);
+            }
+            // Whole-range average for the All fish line.
+            const avgEl = $('.th-avg');
+            avgEl.hidden = !(kind === 'groups' && picked.includes(ALL_FISH) && inRange.length);
+            if (!avgEl.hidden) {
+                const fishN = inRange.reduce((a, t) => a + t.fish, 0);
+                const ad = inRange.reduce((a, t) => a + t.anglers * t.limitDays, 0);
+                const hitN = inRange.filter(t => t.fish > 0).length;
+                const anglers = inRange.reduce((a, t) => a + t.anglers, 0);
+                avgEl.innerHTML = `<b>All fish, whole range:</b> <b>${ad ? (fishN / ad).toFixed(1) : '—'}</b> fish per angler/day` +
+                    ` · ${fishN.toLocaleString()} fish over ${ad.toLocaleString()} angler-days (${inRange.length} trip${inRange.length === 1 ? '' : 's'}, ${anglers.toLocaleString()} anglers)` +
+                    ` · caught fish on ${Math.round(hitN / inRange.length * 100)}% of trips`;
             }
             $('.th-boatlinks').innerHTML = kind === 'boats' && !isBoatPage && picked.length
                 ? 'Boat pages: ' + picked.map(b => `<a href="#trends" data-boat="${esc(b)}">${esc(b)} &rsaquo;</a>`).join(' ')
@@ -381,7 +410,8 @@
                 return {
                     label: s.k, data: pts, borderColor: s.color, backgroundColor: s.color,
                     borderWidth: 2, pointRadius: st.period === 'week' && buckets.length > 40 ? 0 : 2.5, pointHoverRadius: 5,
-                    tension: 0, spanGaps: false
+                    tension: 0, spanGaps: false,
+                    ...(s.k === ALL_FISH && kind === 'groups' ? { borderWidth: 2.5, borderDash: [6, 3], order: -1 } : {})
                 };
             });
             const muted = cssVar('--fg-muted', '#666');
@@ -444,7 +474,7 @@
                                     if (!o) return ` ${c.dataset.label}: —`;
                                     let line = ` ${c.dataset.label}: ${fmtV(o.v)}`;
                                     if (st.measure === 'pct') line += ` (${o.hit} of ${o.n} trips)`;
-                                    else if (st.measure === 'rate') line += kind === 'boats' ? ` (${o.n} trip${o.n === 1 ? '' : 's'})` : ` (on ${o.hit} trip${o.hit === 1 ? '' : 's'} that caught it)`;
+                                    else if (st.measure === 'rate') line += kind === 'boats' || o.all ? ` (${o.catchN.toLocaleString()} fish, ${o.n} trip${o.n === 1 ? '' : 's'})` : ` (on ${o.hit} trip${o.hit === 1 ? '' : 's'} that caught it)`;
                                     else line += ` fish`;
                                     const lines = [line];
                                     if (o.byBoat && !isBoatPage) {

@@ -84,6 +84,7 @@
                     </div>
 
                     <div id="tr-overview"></div>
+                    <div class="tr-hist-back" id="tr-hist-back" hidden></div>
                     <div id="tr-history" hidden></div>
                     <div id="tr-season" hidden></div>
                     <div id="tr-boatpage" hidden></div>
@@ -129,6 +130,11 @@
         });
 
         document.getElementById('tr-boatpage').addEventListener('click', onBoatPageClick);
+        document.getElementById('tr-hist-back').addEventListener('click', e => {
+            if (!e.target.closest('button') || !_tr.compareFrom) return;
+            if (window._navCanGoBack && window._navCanGoBack()) history.back();
+            else openBoatPage(_tr.compareFrom, { fromView: 'history' });
+        });
 
         renderTripTypeChips();
         setView('now');
@@ -148,9 +154,51 @@
         openBoatPage(boat, { fromDate });
     };
 
+    // --- Routes ----------------------------------------------------------------
+    //
+    // #trends, #trends/history, #trends/season, #trends/boat/<name>.
+    // setView() pushes the route (dashboard.js _navPush) unless it is being
+    // applied from the address bar / Back (_tr.applyingRoute).
+
+    function routeOf() {
+        if (_tr.view === 'boat' && _tr.boatPage) return 'trends/boat/' + encodeURIComponent(_tr.boatPage.boat);
+        return _tr.view === 'history' || _tr.view === 'season' ? 'trends/' + _tr.view : 'trends';
+    }
+    window._trRoute = routeOf;
+
+    function pushRoute(state) {
+        if (_tr.applyingRoute || !window._navPush) return;
+        const panel = document.getElementById('trendsSection');
+        if (panel && panel.closest('[hidden]')) return;      // Trends tab not showing (e.g. at start-up)
+        window._navPush(routeOf(), state);
+    }
+
+    window._trApplyRoute = function (sub) {
+        if (!_tr.viewSeg) return;
+        _tr.applyingRoute = true;
+        try {
+            const [v, ...rest] = (sub || '').split('/');
+            const boat = v === 'boat' ? decodeURIComponent(rest.join('/')) : '';
+            if (boat && _tr.reports.some(r => r.boat === boat)) {
+                if (_tr.view !== 'boat' || !_tr.boatPage || _tr.boatPage.boat !== boat) {
+                    openBoatPage(boat, { fromLabel: (history.state && history.state.from) || 'Trends' });
+                }
+            } else {
+                const view = v === 'history' || v === 'season' ? v : 'now';
+                if (_tr.view !== view) setView(view);
+            }
+        } finally {
+            _tr.applyingRoute = false;
+        }
+    };
+
     // --- Views ---------------------------------------------------------------
 
     function setView(v) {
+        // The "← <boat>" link: set by Compare, or restored from the history entry on Back/Forward.
+        _tr.compareFrom = v !== 'history' ? null
+            : _tr.nextCompareFrom || (_tr.applyingRoute && history.state && history.state.compareFrom) || null;
+        _tr.nextCompareFrom = null;
         if (v !== 'boat' && _tr.boatPage) closeBoatPage();
         _tr.view = v;
         _tr.viewSeg.set(v === 'boat' ? '' : v);
@@ -164,7 +212,19 @@
         if (hint) hint.textContent = { now: 'How fishing is going right now, against last year.',
             history: 'Any species, group or boat over time.', season: 'Planning ahead: what each month has looked like.',
             boat: '' }[v];
+        renderHistBack();
         refreshView();
+        pushRoute(v === 'boat' && _tr.boatPage ? { from: _tr.boatPage.fromLabel }
+            : _tr.compareFrom ? { compareFrom: _tr.compareFrom } : null);
+    }
+
+    // "← <boat>" above History after "Compare with other boats".
+    function renderHistBack() {
+        const el = document.getElementById('tr-hist-back');
+        if (!el) return;
+        const on = _tr.view === 'history' && !!_tr.compareFrom;
+        el.hidden = !on;
+        el.innerHTML = on ? `<button type="button" class="btn">&larr; ${esc(_tr.compareFrom)}</button>` : '';
     }
 
     function refreshView() {
@@ -302,7 +362,9 @@
         const prev = _tr.view === 'boat' ? _tr.prevView : _tr.view;
         if (_tr.boatPage) closeBoatPage();
         _tr.prevView = prev;
-        _tr.boatPage = { boat, fromDate: from.fromDate || null, types: new Set(), all: false, chart: null };
+        const viewLabel = { now: 'Now', history: 'History', season: 'Season' };
+        const fromLabel = from.fromLabel || (from.fromDate ? 'Daily Reports' : viewLabel[from.fromView || prev] || 'Trends');
+        _tr.boatPage = { boat, fromDate: from.fromDate || null, fromLabel, types: new Set(), all: false, chart: null };
         setView('boat');
         renderBoatPage();
         window.scrollTo({ top: document.getElementById('trendsSection').offsetTop - 10 });
@@ -324,13 +386,13 @@
     function renderBoatPage() {
         const bp = _tr.boatPage;
         const el = document.getElementById('tr-boatpage');
-        const backLabel = bp.fromDate ? '&larr; Daily Reports' : `&larr; ${{ now: 'Now', history: 'History', season: 'Season' }[_tr.prevView] || 'Back'}`;
+        const backLabel = `&larr; ${esc(bp.fromLabel)}`;
         const all = _tr.reports.filter(r => r.boat === bp.boat);
         const typeN = trips30By(r => TripDuration.tripType(r.trip), all);
         el.innerHTML = `
             <div class="tr-bp-nav">
                 <button type="button" class="btn" data-bp="back">${backLabel}</button>
-                <button type="button" class="btn" data-bp="compare">Compare in History &rarr;</button>
+                <button type="button" class="btn" data-bp="compare">Compare with other boats &rarr;</button>
             </div>
             <div class="tr-boat-head">
                 <div class="tr-boat-name">${esc(bp.boat)}</div>
@@ -338,7 +400,7 @@
             </div>
             ${Object.keys(typeN).length > 1 ? `<div class="tr-tt tr-bp-tt">${tripTypeChips(typeN, bp.types, 'data-bptt')}</div>` : ''}
             <div id="tr-bp-trips"></div>
-            <div class="tr-bp-chart-label">Over time</div>
+            <div class="tr-bp-chart-label">What it catches over time</div>
             <div id="tr-bp-chart"></div>`;
         renderBoatTrips();
         bp.chart = TrendsHistory.create(document.getElementById('tr-bp-chart'), {
@@ -347,7 +409,7 @@
             end: _tr.end,
             onJumpDate: d => window._rtJumpToDate && window._rtJumpToDate(d)
         });
-        bp.chart.show({ lines: 'groups', picks: topGroups(3) });
+        bp.chart.show({ lines: 'groups', picks: ['All fish', ...topGroups(3)] });
     }
 
     // The boat's top N species groups by catch over the last 90 days (fish only).
@@ -418,8 +480,10 @@
             const a = act.dataset.bp;
             if (a === 'more') { bp.all = !bp.all; renderBoatTrips(); }
             else if (a === 'back') {
-                if (bp.fromDate && window._rtJumpToDate) { const d = bp.fromDate; setView(_tr.prevView); window._rtJumpToDate(d); }
-                else setView(_tr.prevView);
+                // Same as the browser's Back when we got here inside the site.
+                if (window._navCanGoBack && window._navCanGoBack()) history.back();
+                else if (bp.fromDate && window._rtJumpToDate) { const d = bp.fromDate; setView(_tr.prevView); window._rtJumpToDate(d); }
+                else setView(_tr.prevView === 'boat' ? 'now' : _tr.prevView || 'now');
             } else if (a === 'compare') {
                 const boat = bp.boat;
                 // Make sure the shared filters don't hide the boat in History.
@@ -428,6 +492,7 @@
                 const sel = _tr.boatsMS.getSelected();
                 if (sel.size && !sel.has(boat)) _tr.boatsMS.clear();
                 applyFilters(); renderTripTypeChips(); _tr.boatsMS.setItems(boatItems()); updateBoatsLabel();
+                _tr.nextCompareFrom = boat;
                 openHistory({ lines: 'boats', picks: [boat] });
             }
             return;
