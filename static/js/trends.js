@@ -409,7 +409,10 @@
             end: _tr.end,
             onJumpDate: d => window._rtJumpToDate && window._rtJumpToDate(d)
         });
-        bp.chart.show({ lines: 'groups', picks: ['All fish', ...topGroups(3)] });
+        // Opens on All fish (one line + the whole-range average); Groups is
+        // primed with the boat's top 3 for when it's picked.
+        bp.chart.show({ lines: 'groups', picks: topGroups(3) });
+        bp.chart.show({ lines: 'all' });
     }
 
     // The boat's top N species groups by catch over the last 90 days (fish only).

@@ -1362,5 +1362,4 @@
 /* History: whole-range All fish average, and "← <boat>" after Compare */
 .th-avg { font-size: var(--font-md); color: var(--fg-muted); margin: 0 0 var(--space-2); }
 .th-avg b { color: var(--fg); font-weight: 600; }
-.th-allfish { font-weight: 600; }
 .tr-hist-back { margin: var(--space-3) 0 calc(-1 * var(--space-1)); }
