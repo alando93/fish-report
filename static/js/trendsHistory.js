@@ -35,7 +35,7 @@
 //                     defaults suit one boat (Groups, Per angler/day, Day, 90d)
 //   ctx.onJumpDate(d) a Day/Week point was clicked
 //   ctx.onOpenBoat(b) a "boat page" link under a Boats chart was clicked
-// instance: update() after the reports change, show({ lines, picks }),
+// instance: update() after the reports change, show({ lines, picks, measure, period, range }),
 //           resize(), destroy()
 //
 // Depends on: Chart.js, UI (ui.js), TripDuration, SpeciesFamilies, moon.js.
@@ -147,7 +147,7 @@
             { value: 'fish', label: 'Total fish' }
         ], st.measure, v => { st.measure = v; syncControls(); draw(); });
         const setMeasure = v => { st.measure = v; measureSeg.set(v); };
-        seg('.th-period', [
+        const periodSeg = seg('.th-period', [
             { value: 'week', label: 'Week' },
             { value: 'month', label: 'Month' },
             { value: 'day', label: 'Day' }
@@ -518,6 +518,8 @@
                 if (o.lines) { st.lines = o.lines; linesSeg.set(o.lines); }
                 if (o.picks) st.picks[st.lines] = o.picks.slice();
                 if (o.measure) setMeasure(o.measure);
+                if (o.period) { st.period = o.period; periodSeg.set(o.period); }
+                if (o.range != null) { st.range = o.range; rangeSeg.set(String(o.range)); }
                 if (st.lines === 'boats' && !st.counting.size && st.measure === 'pct') setMeasure('rate');
                 refreshItems();
                 syncControls();

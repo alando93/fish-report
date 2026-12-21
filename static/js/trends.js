@@ -85,10 +85,7 @@
 
                     <div id="tr-overview"></div>
                     <div id="tr-history" hidden></div>
-                    <div id="tr-season" class="tr-season" hidden>
-                        <div class="tr-season-title">Season view is coming next</div>
-                        <p>Pick a month (it will start on next month) to see what was biting then in past years, which trip types ran, and which boats were out, plus a year-at-a-glance grid of when each species turns on and off.</p>
-                    </div>
+                    <div id="tr-season" hidden></div>
                     <div id="tr-boatpage" hidden></div>
                 </div>
             </div>
@@ -191,7 +188,19 @@
                 _tr.history.update();
             }
             _tr.history.resize();
+        } else if (_tr.view === 'season') {
+            TrendsSeason.render(document.getElementById('tr-season'), reportsFor(), {
+                end: _tr.end,
+                scopeLabel: seasonScopeLabel(),
+                onPickSpecies: sp => openHistory({ lines: 'species', picks: [sp], measure: 'pct', period: 'month', range: 0 }),
+                onOpenBoat: b => openBoatPage(b, { fromView: 'season' })
+            });
         }
+    }
+
+    function seasonScopeLabel() {
+        const n = _tr.boatsMS ? _tr.boatsMS.getSelected().size : 0;
+        return filterScopeLabel() + (n ? ` · ${n === 1 ? [..._tr.boatsMS.getSelected()][0] : n + ' boats'}` : '');
     }
 
     function openHistory(o) {
