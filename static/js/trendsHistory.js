@@ -1,10 +1,12 @@
 // Trends "History" chart, and the chart on a boat's page.
 //
-// One chart with four plain choices, each doing one thing:
-//   Lines    Species | Groups | Boats   what each line is
-//   Measure  % of trips | Per angler/day | Total fish
+// Three stacked charts, one per measure (% of trips, Per angler/day, Total
+// fish), sharing three plain choices:
+//   Lines    Species | Groups | All fish | Boats   what each line is
 //   Period   Week | Month | Day         one point per period
 //   Range    90d | 1y | All | Custom
+// The % of trips chart has faint gray bars behind its lines: the number of
+// trips in each period (the denominator), on its own right-hand axis.
 // plus the line picker for the current Lines, and, for Boats, "Counting":
 // which species a boat's catch is counted over (empty = all fish).
 //
@@ -35,7 +37,7 @@
 //                     defaults suit one boat (Groups, Per angler/day, Day, 90d)
 //   ctx.onJumpDate(d) a Day/Week point was clicked
 //   ctx.onOpenBoat(b) a "boat page" link under a Boats chart was clicked
-// instance: update() after the reports change, show({ lines, picks, measure, period, range }),
+// instance: update() after the reports change, show({ lines, picks, period, range }),
 //           resize(), destroy()
 //
 // Depends on: Chart.js, UI (ui.js), TripDuration, SpeciesFamilies, moon.js.
@@ -93,7 +95,6 @@
         const isBoatPage = !!ctx.boat;
         const st = {
             lines: isBoatPage ? 'groups' : 'species',
-            measure: isBoatPage ? 'rate' : 'pct',
             period: isBoatPage ? 'day' : 'week',
             range: isBoatPage ? 90 : 365,          // days; 0 = all; -1 = custom
             from: '', to: '',
@@ -101,7 +102,9 @@
             colors: { species: {}, groups: {}, all: {}, boats: {} },
             counting: new Set()
         };
-        let chart = null, trips = [], buckets = [], series = [];
+        const MEASURES = ['pct', 'rate', 'fish'];
+        const charts = {};
+        let trips = [], buckets = [], series = [];
 
         el.innerHTML = `
             <div class="th">
@@ -115,8 +118,6 @@
                 </div>
                 <div class="th-chips" hidden></div>
                 <div class="th-row">
-                    <span class="th-label">Measure</span>
-                    <div class="th-measure"></div>
                     <span class="th-label">Period</span>
                     <div class="th-period"></div>
                     <span class="th-label">Range</span>
@@ -127,10 +128,13 @@
                         <input type="date" class="th-to" aria-label="To date">
                     </span>
                 </div>
-                <div class="th-hint"></div>
                 <div class="th-title"></div>
                 <div class="th-avg" hidden></div>
-                <div class="th-chart"><canvas></canvas></div>
+                ${[['pct', '% of trips'], ['rate', 'Per angler/day'], ['fish', 'Total fish']].map(([m, t]) => `
+                <div class="th-panel" data-m="${m}">
+                    <div class="th-panel-head"><span class="th-panel-title">${t}</span> <span class="th-panel-note"></span></div>
+                    <div class="th-chart"><canvas></canvas></div>
+                </div>`).join('')}
                 <div class="th-foot">
                     <span class="th-moon"><span class="th-sw new"></span>new moon (±1 day) <span class="th-sw full"></span>full moon (±1 day)</span>
                     <span class="th-boatlinks"></span>
@@ -146,13 +150,7 @@
             { value: 'groups', label: 'Groups' },
             { value: 'all', label: 'All fish' },
             ...(isBoatPage ? [] : [{ value: 'boats', label: 'Boats' }])
-        ], st.lines, v => { st.lines = v; if (v === 'boats' && !st.counting.size && st.measure === 'pct') setMeasure('rate'); syncControls(); draw(); });
-        const measureSeg = seg('.th-measure', [
-            { value: 'pct', label: '% of trips' },
-            { value: 'rate', label: 'Per angler/day' },
-            { value: 'fish', label: 'Total fish' }
-        ], st.measure, v => { st.measure = v; syncControls(); draw(); });
-        const setMeasure = v => { st.measure = v; measureSeg.set(v); };
+        ], st.lines, v => { st.lines = v; syncControls(); draw(); });
         const periodSeg = seg('.th-period', [
             { value: 'week', label: 'Week' },
             { value: 'month', label: 'Month' },
@@ -220,32 +218,26 @@
             $('.th-chips').hidden = st.lines !== 'groups';
             $('.th-custom').hidden = st.range !== -1;
             $('.th-from').value = st.from; $('.th-to').value = st.to;
-            // % of trips for boats needs something to count, or it reads
-            // "% of trips that caught any fish", which is nearly always 100%.
-            const pctBtn = $('.th-measure').querySelector('[data-v="pct"]');
-            const noPct = boats && !st.counting.size;
-            if (pctBtn) { pctBtn.disabled = noPct; pctBtn.title = noPct ? 'Pick a species under Counting first' : ''; }
             countingMS.setLabel(st.counting.size ? 'Counting' : 'Counting: all fish');
             $('.th-moon').hidden = st.period !== 'day';
             $('.th-tip').textContent = st.period === 'month' ? '' : 'Tip: tap a point to open that day in Daily Reports.';
-            $('.th-hint').innerHTML = hintText();
+            MEASURES.forEach(m => { el.querySelector(`.th-panel[data-m="${m}"] .th-panel-note`).innerHTML = noteFor(m); });
         }
 
-        function hintText() {
+        // One-line explanation under each chart's name.
+        function noteFor(m) {
             const boats = st.lines === 'boats';
             const what = boats ? (st.counting.size ? [...st.counting].join(', ') : 'any fish') : null;
-            if (st.lines === 'all') return {
-                pct: '% of trips that caught any fish.',
-                rate: 'Fish per angler per legal-limit day over every trip, all species together (a 3-day trip counts its anglers 3 times): the plain average.',
-                fish: 'Total fish reported. It rises and falls with how many boats ran.'
-            }[st.measure];
-            if (st.measure === 'pct') return boats
-                ? `% of each boat's trips that caught ${esc(what)}.`
-                : '% of trips that caught at least one. Trips counted are the ones passing the filters above.';
-            if (st.measure === 'rate') return boats
-                ? `${esc(what === 'any fish' ? 'Fish' : what)} per angler per legal-limit day, over all of the boat's trips (a 3-day trip counts its anglers 3 times).`
-                : 'Fish per angler per legal-limit day, on the trips that caught it (a 3-day trip counts its anglers 3 times).';
-            return 'Total reported count. It rises and falls with how many boats ran, so compare with % of trips.';
+            if (m === 'pct') {
+                if (boats) return `of each boat's trips that caught ${esc(what)}${st.counting.size ? '' : ' (nearly always 100%: pick a species under Counting)'} · gray bars = the shown boats' trips`;
+                return `that caught ${st.lines === 'all' ? 'any fish' : 'at least one'} · gray bars = trips that period (the denominator)`;
+            }
+            if (m === 'rate') {
+                if (boats) return `${esc(what === 'any fish' ? 'fish' : what)} per angler per legal-limit day, over all of the boat's trips`;
+                if (st.lines === 'all') return 'every fish, every trip: the plain average (a 3-day trip counts its anglers 3 times)';
+                return 'on the trips that caught it (a 3-day trip counts its anglers 3 times)';
+            }
+            return 'reported count; rises and falls with how many boats ran';
         }
 
         // --- data
@@ -316,8 +308,7 @@
                     if (c > 0) hit++;
                     catchN += c; ad += t.anglers * t.limitDays;
                 });
-                const v = st.measure === 'pct' ? hit / tb.length * 100 : st.measure === 'rate' ? (ad ? catchN / ad : null) : catchN;
-                return { v, n: tb.length, hit, catchN };
+                return { pct: hit / tb.length * 100, rate: ad ? catchN / ad : null, fish: catchN, n: tb.length, hit, catchN };
             }
             if (!b.trips.length) return null;
             let hit = 0, catchN = 0, ad = 0;
@@ -328,8 +319,7 @@
                     catchN += t.fish; ad += t.anglers * t.limitDays;
                     byBoat[t.boat] = (byBoat[t.boat] || 0) + t.fish;
                 });
-                const v = st.measure === 'pct' ? hit / b.trips.length * 100 : st.measure === 'rate' ? (ad ? catchN / ad : null) : catchN;
-                return { v, n: b.trips.length, hit, catchN, byBoat, all: true };
+                return { pct: hit / b.trips.length * 100, rate: ad ? catchN / ad : null, fish: catchN, n: b.trips.length, hit, catchN, byBoat, all: true };
             }
             b.trips.forEach(t => {
                 const c = (kind === 'species' ? t.sp : t.fams).get(k) || 0;
@@ -337,8 +327,7 @@
                 hit++; catchN += c; ad += t.anglers * t.limitDays;
                 byBoat[t.boat] = (byBoat[t.boat] || 0) + c;
             });
-            const v = st.measure === 'pct' ? hit / b.trips.length * 100 : st.measure === 'rate' ? (ad ? catchN / ad : null) : catchN;
-            return { v, n: b.trips.length, hit, catchN, byBoat };
+            return { pct: hit / b.trips.length * 100, rate: ad ? catchN / ad : null, fish: catchN, n: b.trips.length, hit, catchN, byBoat };
         }
 
         function colorFor(kind, k, picked) {
@@ -388,34 +377,43 @@
                 ? 'Boat pages: ' + picked.map(b => `<a href="#trends" data-boat="${esc(b)}">${esc(b)} &rsaquo;</a>`).join(' ')
                 : '';
 
-            const measureLabel = { pct: '% of trips', rate: 'Per angler/day', fish: 'Total fish' }[st.measure];
             const periodLabel = { week: 'weekly', month: 'monthly', day: 'daily' }[st.period];
             const [lo, hi] = rangeBounds();
             const rangeLabel = st.range === -1 ? `${fmtDay(lo, true)} – ${fmtDay(hi, true)}` : !st.range ? 'all data' : st.range === 365 ? 'last year' : `last ${st.range} days`;
             const what = kind === 'all' ? ALL_FISH : !picked.length ? 'Nothing to chart' : explicit ? (picked.length > 3 ? `${picked.slice(0, 3).join(', ')} +${picked.length - 3} more` : picked.join(', ')) : `Top ${picked.length} ${kind === 'boats' ? 'boats' : kind === 'groups' ? 'groups' : 'species'}`;
             const counting = kind === 'boats' ? ` · counting ${st.counting.size ? [...st.counting].join(', ') : 'all fish'}` : '';
-            $('.th-title').textContent = `${what}${counting} — ${measureLabel}, ${periodLabel}, ${rangeLabel}` + (overflow ? ` (showing the first ${MAX_LINES}; ${overflow} more picked)` : '');
+            $('.th-title').textContent = `${what}${counting} — ${periodLabel}, ${rangeLabel}` + (overflow ? ` (showing the first ${MAX_LINES}; ${overflow} more picked)` : '');
 
             if (typeof Chart === 'undefined') return;
-            if (chart) chart.destroy();
+            MEASURES.forEach(m => { if (charts[m]) charts[m].destroy(); charts[m] = null; });
             const keys = buckets.map(b => b.key);
             const maxGap = st.period === 'day' ? 3 : st.period === 'week' ? 7 : 31;
             const gapTooLong = (i, j) => (ts(buckets[j].start) - ts(buckets[i].start)) / DAY > maxGap;
-            const datasets = series.map(s => {
+            const lineSets = m => series.map(s => {
                 const pts = [];
                 let prev = -1;
                 s.vals.forEach((o, i) => {
-                    if (!o || o.v == null) return;
+                    if (!o || o[m] == null) return;
                     if (prev >= 0 && gapTooLong(prev, i)) pts.push({ x: keys[prev + 1], y: null });
-                    pts.push({ x: keys[i], y: o.v });
+                    pts.push({ x: keys[i], y: o[m] });
                     prev = i;
                 });
                 return {
-                    label: s.k, data: pts, borderColor: s.color, backgroundColor: s.color,
+                    type: 'line', label: s.k, data: pts, borderColor: s.color, backgroundColor: s.color,
                     borderWidth: 2, pointRadius: st.period === 'week' && buckets.length > 40 ? 0 : 2.5, pointHoverRadius: 5,
-                    tension: 0, spanGaps: false
+                    tension: 0, spanGaps: false, order: 0
                 };
             });
+            // Denominator bars for % of trips: trips per period (for Boats,
+            // the shown boats' trips).
+            const shownBoats = new Set(picked);
+            const tripsIn = b => kind === 'boats' ? b.trips.filter(t => shownBoats.has(t.boat)).length : b.trips.length;
+            const tripBars = {
+                type: 'bar', label: 'Trips', data: buckets.map(b => tripsIn(b)), yAxisID: 'yTrips', order: 10,
+                backgroundColor: 'rgba(120, 120, 120, 0.16)', hoverBackgroundColor: 'rgba(120, 120, 120, 0.28)',
+                borderRadius: 2, barPercentage: 0.9, categoryPercentage: 0.9, isTrips: true
+            };
+
             const muted = cssVar('--fg-muted', '#666');
             const moonNew = cssVar('--moon-new', 'rgba(100,100,120,0.12)');
             const moonFull = cssVar('--moon-full', 'rgba(230,200,110,0.18)');
@@ -436,76 +434,93 @@
                     g.restore();
                 }
             };
-            const fmtV = v => v == null ? '—' : st.measure === 'pct' ? Math.round(v) + '%' : st.measure === 'rate' ? v.toFixed(2) : Math.round(v).toLocaleString();
-            chart = new Chart($('.th-chart canvas'), {
-                type: 'line',
-                data: { labels: keys, datasets },
-                plugins: [moonBands],
-                options: {
-                    responsive: true, maintainAspectRatio: false, animation: false,
-                    interaction: { mode: 'index', intersect: false },
-                    onClick(evt, _els, c) {
-                        if (st.period === 'month' || !ctx.onJumpDate) return;
-                        const p = c.getElementsAtEventForMode(evt, 'nearest', { intersect: false, axis: 'x' }, false)[0];
-                        if (!p) return;
-                        const parsed = c.getDatasetMeta(p.datasetIndex).controller.getParsed(p.index);
-                        const b = buckets[parsed ? parsed.x : p.index];
-                        if (!b) return;
-                        // The bucket's last day with a report.
-                        const last = b.trips.reduce((m, t) => t.date > m ? t.date : m, '');
-                        if (last) ctx.onJumpDate(last);
-                    },
-                    plugins: {
-                        legend: { display: kind !== 'all', position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, font: { size: 12 }, padding: 12 } },
-                        tooltip: {
-                            itemSort: (a, b) => b.parsed.y - a.parsed.y,
-                            callbacks: {
-                                title: items => {
-                                    const b = buckets[items[0].parsed.x];
-                                    if (!b) return '';
-                                    const head = st.period === 'day'
-                                        ? new Date(b.key + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-                                        : st.period === 'week' ? `Week of ${fmtDay(b.start)} – ${fmtDay(b.end, true)}`
-                                        : `${MONTHS[+b.key.slice(5) - 1]} ${b.key.slice(0, 4)}${b.partial ? ' (so far)' : ''}`;
-                                    const m = st.period === 'day' && typeof moonPhase === 'function' ? moonPhase(b.key) : null;
-                                    return `${head} · ${b.trips.length} trip${b.trips.length === 1 ? '' : 's'}${m ? `  ${m.emoji} ${m.name}` : ''}`;
-                                },
-                                label: c => {
-                                    const s = series[c.datasetIndex];
-                                    const o = s && s.vals[c.parsed.x];
-                                    if (!o) return ` ${c.dataset.label}: —`;
-                                    let line = ` ${c.dataset.label}: ${fmtV(o.v)}`;
-                                    if (st.measure === 'pct') line += ` (${o.hit} of ${o.n} trips)`;
-                                    else if (st.measure === 'rate') line += kind === 'boats' || o.all ? ` (${o.catchN.toLocaleString()} fish, ${o.n} trip${o.n === 1 ? '' : 's'})` : ` (on ${o.hit} trip${o.hit === 1 ? '' : 's'} that caught it)`;
-                                    else line += ` fish`;
-                                    const lines = [line];
-                                    if (o.byBoat && !isBoatPage) {
-                                        const top = Object.entries(o.byBoat).sort((a, b) => b[1] - a[1]).slice(0, 3);
-                                        if (top.length) lines.push(`    ${top.map(([bt, n]) => `${bt} ${n.toLocaleString()}`).join(' · ')}`);
-                                    }
-                                    return lines;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: { display: false },
-                            ticks: {
-                                maxRotation: 0, autoSkip: true, maxTicksLimit: 8, color: muted, font: { size: 11 },
-                                callback: (v, i) => {
-                                    const b = buckets[i];
-                                    if (!b) return '';
-                                    return st.period === 'month' ? `${MONTHS[+b.key.slice(5) - 1]} ${b.key.slice(2, 4)}` : fmtDay(b.key);
-                                }
+            const fmt = {
+                pct: v => v == null ? '—' : Math.round(v) + '%',
+                rate: v => v == null ? '—' : v.toFixed(2),
+                fish: v => v == null ? '—' : Math.round(v).toLocaleString()
+            };
+            const titleFor = items => {
+                const b = buckets[items[0].parsed.x];
+                if (!b) return '';
+                const head = st.period === 'day'
+                    ? new Date(b.key + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+                    : st.period === 'week' ? `Week of ${fmtDay(b.start)} – ${fmtDay(b.end, true)}`
+                    : `${MONTHS[+b.key.slice(5) - 1]} ${b.key.slice(0, 4)}${b.partial ? ' (so far)' : ''}`;
+                const mp = st.period === 'day' && typeof moonPhase === 'function' ? moonPhase(b.key) : null;
+                return `${head} · ${b.trips.length} trip${b.trips.length === 1 ? '' : 's'}${mp ? `  ${mp.emoji} ${mp.name}` : ''}`;
+            };
+            const labelFor = m => c => {
+                if (c.dataset.isTrips) return ` Trips: ${c.parsed.y}${kind === 'boats' ? ' (shown boats)' : ''}`;
+                const sr = series[c.datasetIndex];
+                const o = sr && sr.vals[c.parsed.x];
+                if (!o) return ` ${c.dataset.label}: —`;
+                let line = ` ${c.dataset.label}: ${fmt[m](o[m])}`;
+                if (m === 'pct') line += ` (${o.hit} of ${o.n} trips)`;
+                else if (m === 'rate') line += kind === 'boats' || o.all ? ` (${o.catchN.toLocaleString()} fish, ${o.n} trip${o.n === 1 ? '' : 's'})` : ` (on ${o.hit} trip${o.hit === 1 ? '' : 's'} that caught it)`;
+                else line += ' fish';
+                const out = [line];
+                if (o.byBoat && !isBoatPage && m !== 'pct') {
+                    const top = Object.entries(o.byBoat).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                    if (top.length) out.push(`    ${top.map(([bt, n]) => `${bt} ${n.toLocaleString()}`).join(' · ')}`);
+                }
+                return out;
+            };
+            const onClick = (evt, _els, c) => {
+                if (st.period === 'month' || !ctx.onJumpDate) return;
+                const p = c.getElementsAtEventForMode(evt, 'nearest', { intersect: false, axis: 'x' }, false)[0];
+                if (!p) return;
+                const parsed = c.getDatasetMeta(p.datasetIndex).controller.getParsed(p.index);
+                const b = buckets[parsed ? parsed.x : p.index];
+                if (!b) return;
+                // The bucket's last day with a report.
+                const last = b.trips.reduce((mx, t) => t.date > mx ? t.date : mx, '');
+                if (last) ctx.onJumpDate(last);
+            };
+            const grid = { color: 'rgba(0,0,0,0.05)' };
+            const tick = { color: muted, font: { size: 11 } };
+            // Fixed axis widths so a date sits at the same x in all three charts
+            // (the % chart's right-hand Trips axis is matched by padding).
+            const Y_W = 46, TRIPS_W = 40;
+            const fitW = w => sc => { sc.width = w; };
+            const yFor = m => m === 'pct'
+                ? { min: 0, max: 100, grid, afterFit: fitW(Y_W), ticks: { ...tick, stepSize: 25, callback: v => v + '%' } }
+                : { beginAtZero: true, grid, afterFit: fitW(Y_W), ticks: { ...tick, maxTicksLimit: 5,
+                    callback: v => m === 'fish' && v >= 1000 ? (v / 1000).toLocaleString() + 'k' : v.toLocaleString() } };
+
+            MEASURES.forEach((m, mi) => {
+                const datasets = lineSets(m);
+                const scales = {
+                    x: { grid: { display: false }, ticks: { ...tick, maxRotation: 0, autoSkip: true, maxTicksLimit: el.clientWidth < 500 ? 4 : 8,
+                        callback: (v, i) => { const b = buckets[i]; return !b ? '' : st.period === 'month' ? `${MONTHS[+b.key.slice(5) - 1]} ${b.key.slice(2, 4)}` : fmtDay(b.key); } } },
+                    y: yFor(m)
+                };
+                if (m === 'pct') {
+                    datasets.push(tripBars);
+                    scales.yTrips = { position: 'right', beginAtZero: true, grid: { display: false }, afterFit: fitW(TRIPS_W),
+                        ticks: { ...tick, color: '#999', maxTicksLimit: 5, precision: 0 },
+                        title: { display: true, text: 'Trips', color: '#999', font: { size: 11 }, padding: 0 } };
+                }
+                charts[m] = new Chart(el.querySelector(`.th-panel[data-m="${m}"] canvas`), {
+                    type: 'line',
+                    data: { labels: keys, datasets },
+                    plugins: [moonBands],
+                    options: {
+                        responsive: true, maintainAspectRatio: false, animation: false,
+                        interaction: { mode: 'index', intersect: false },
+                        layout: { padding: { right: m === 'pct' ? 0 : TRIPS_W } },
+                        onClick,
+                        plugins: {
+                            // One legend, on the top chart: the colors are the same in all three.
+                            legend: { display: mi === 0 && kind !== 'all', position: 'top', align: 'end',
+                                labels: { boxWidth: 10, boxHeight: 10, font: { size: 12 }, padding: 12, filter: it => it.text !== 'Trips' } },
+                            tooltip: {
+                                itemSort: (a, b) => (a.dataset.isTrips ? 1 : 0) - (b.dataset.isTrips ? 1 : 0) || b.parsed.y - a.parsed.y,
+                                callbacks: { title: titleFor, label: labelFor(m) }
                             }
                         },
-                        y: st.measure === 'pct'
-                            ? { min: 0, max: 100, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { stepSize: 25, callback: v => v + '%', color: muted, font: { size: 11 } } }
-                            : { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { color: muted, font: { size: 11 }, maxTicksLimit: 6 },
-                                title: { display: true, text: st.measure === 'rate' ? 'Fish per angler/day' : 'Fish', color: muted, font: { size: 11 } } }
+                        scales
                     }
-                }
+                });
             });
             if (!picked.length) $('.th-title').textContent = 'No catch in this range with the current filters.';
         }
@@ -543,16 +558,14 @@
         update();
         return {
             update,
-            resize() { if (chart) chart.resize(); },
-            destroy() { if (chart) chart.destroy(); chart = null; },
+            resize() { MEASURES.forEach(m => charts[m] && charts[m].resize()); },
+            destroy() { MEASURES.forEach(m => { if (charts[m]) charts[m].destroy(); charts[m] = null; }); },
             // Open on given lines/picks, e.g. a bite board card -> that species.
             show(o) {
                 if (o.lines) { st.lines = o.lines; linesSeg.set(o.lines); }
                 if (o.picks) st.picks[st.lines] = o.picks.slice();
-                if (o.measure) setMeasure(o.measure);
                 if (o.period) { st.period = o.period; periodSeg.set(o.period); }
                 if (o.range != null) { st.range = o.range; rangeSeg.set(String(o.range)); }
-                if (st.lines === 'boats' && !st.counting.size && st.measure === 'pct') setMeasure('rate');
                 refreshItems();
                 syncControls();
                 draw();

@@ -252,7 +252,7 @@
             TrendsSeason.render(document.getElementById('tr-season'), reportsFor(), {
                 end: _tr.end,
                 scopeLabel: seasonScopeLabel(),
-                onPickSpecies: sp => openHistory({ lines: 'species', picks: [sp], measure: 'pct', period: 'month', range: 0 }),
+                onPickSpecies: sp => openHistory({ lines: 'species', picks: [sp], period: 'month', range: 0 }),
                 onOpenBoat: b => openBoatPage(b, { fromView: 'season' })
             });
         }
