@@ -565,6 +565,75 @@ function _rtUpdateLegend(trips) {
         ).join('');
 }
 
+// Species pills for one trip: count, per angler (whole trip), per angler per
+// limit-day on multi-day trips, % of the CA bag limit, family color. Used by
+// Daily Reports and by the Trends boat page's trip rows, so both read the same.
+// catchList: [{ sp, cnt }]; anglers: number; trip: the trip string.
+function rtCatchPills(catchList, anglers, trip) {
+    const r = { anglers };
+    const td = (typeof TripDuration !== 'undefined')
+        ? TripDuration.parse(trip)
+        : { tripDays: 1, windowDays: 1, isMultiDay: false, matched: true };
+    // Limit-days = the number of calendar days the CA daily bag limit
+    // applies across for this trip. A 1.5-day trip covers 2 limit-days,
+    // a 2-day trip covers 2, a 3-day trip covers 3, etc.
+    const limitDays = Math.max(1, Math.ceil(td.tripDays));
+    return catchList.map(c => {
+        const avgVal = r.anglers > 0 ? c.cnt / r.anglers : null;
+        const avgStr = avgVal != null
+            ? avgVal.toFixed(1) + ' per angler (full trip)'
+            : '';
+        const avgTitle = avgVal != null
+            ? `${avgVal.toFixed(2)} ${c.sp} per angler \u2014 average across the entire `
+              + `${TripDuration.formatDays(td.tripDays)}-day trip`
+            : '';
+        const perDayVal = td.isMultiDay && r.anglers > 0
+            ? c.cnt / (r.anglers * limitDays)
+            : null;
+        const perDayStr = perDayVal != null
+            ? perDayVal.toFixed(2) + ' per angler per limit-day'
+            : '';
+        const perDayTitle = perDayVal != null
+            ? `${perDayVal.toFixed(2)} ${c.sp} per angler per limit-day `
+              + `(${TripDuration.formatDays(td.tripDays)}-day trip counts as `
+              + `${limitDays} limit-day${limitDays === 1 ? '' : 's'} under CA regs)`
+            : '';
+        const parts = [];
+        if (avgStr)    parts.push(`<span class="rt-pill-avg" title="${avgTitle}">${avgStr}</span>`);
+        if (perDayStr) parts.push(`<span class="rt-pill-avg rt-pill-perday" title="${perDayTitle}">${perDayStr}</span>`);
+        if (!parts.length && r.anglers <= 0) parts.push('<span class="rt-pill-avg">\u2014</span>');
+
+        const limit = SPECIES_DAILY_LIMIT[c.sp];
+        let limitBar = '';
+        if (limit != null && r.anglers > 0 && limit > 0) {
+            const pct = Math.min(1, c.cnt / (r.anglers * limitDays * limit));
+            const pctRound = Math.round(pct * 100);
+            const barClass = pct >= 1    ? 'rt-limit-bar--full'
+                           : pct >= 0.8 ? 'rt-limit-bar--high'
+                           : pct >= 0.5 ? 'rt-limit-bar--mid'
+                           :              'rt-limit-bar--low';
+            const trophy = pct >= 1 ? '\u{1F3C6}' : '';
+            const regText = `California daily bag limit: ${limit} ${c.sp} per angler`;
+            limitBar = `<span class="rt-limit-wrap" title="${pctRound}% of limit \u2014 ${regText}">` +
+                       `<span class="rt-limit-bar ${barClass}" style="width:${Math.round(pct * 40)}px"></span>` +
+                       `<span class="rt-limit-pct">${pctRound}%</span>` +
+                       `${trophy}</span>`;
+        } else if (limit === 0 && c.cnt > 0) {
+            limitBar = `<span class="rt-limit-wrap" title="Protected species \u2014 retention prohibited (California)">\u26A0\uFE0F</span>`;
+        }
+
+        const cat = _rtSpeciesCategory(c.sp);
+        const catClass = cat ? ` rt-pill--${cat}` : '';
+        return `
+            <span class="rt-pill${catClass}" data-sp="${c.sp}">
+                <span class="rt-pill-count">${c.cnt}</span>
+                <span class="rt-pill-species">${c.sp}</span>
+                ${parts.join('')}${limitBar}
+            </span>`;
+    }).join('');
+}
+window.rtCatchPills = rtCatchPills;
+
 function _rtBuildTable(trips, allCount) {
     const card = document.getElementById('rt-card');
 
@@ -602,67 +671,7 @@ function _rtBuildTable(trips, allCount) {
 
         const tableRows = lrows.map(r => {
             const isMultiTrip = lrows.filter(x => x.boat === r.boat).length > 1;
-            const td = (typeof TripDuration !== 'undefined')
-                ? TripDuration.parse(r.trip)
-                : { tripDays: 1, windowDays: 1, isMultiDay: false, matched: true };
-            // Limit-days = the number of calendar days the CA daily bag limit
-            // applies across for this trip. A 1.5-day trip covers 2 limit-days,
-            // a 2-day trip covers 2, a 3-day trip covers 3, etc.
-            const limitDays = Math.max(1, Math.ceil(td.tripDays));
-
-            const pills = r.catch.map(c => {
-                const avgVal = r.anglers > 0 ? c.cnt / r.anglers : null;
-                const avgStr = avgVal != null
-                    ? avgVal.toFixed(1) + ' per angler (full trip)'
-                    : '';
-                const avgTitle = avgVal != null
-                    ? `${avgVal.toFixed(2)} ${c.sp} per angler \u2014 average across the entire `
-                      + `${TripDuration.formatDays(td.tripDays)}-day trip`
-                    : '';
-                const perDayVal = td.isMultiDay && r.anglers > 0
-                    ? c.cnt / (r.anglers * limitDays)
-                    : null;
-                const perDayStr = perDayVal != null
-                    ? perDayVal.toFixed(2) + ' per angler per limit-day'
-                    : '';
-                const perDayTitle = perDayVal != null
-                    ? `${perDayVal.toFixed(2)} ${c.sp} per angler per limit-day `
-                      + `(${TripDuration.formatDays(td.tripDays)}-day trip counts as `
-                      + `${limitDays} limit-day${limitDays === 1 ? '' : 's'} under CA regs)`
-                    : '';
-                const parts = [];
-                if (avgStr)    parts.push(`<span class="rt-pill-avg" title="${avgTitle}">${avgStr}</span>`);
-                if (perDayStr) parts.push(`<span class="rt-pill-avg rt-pill-perday" title="${perDayTitle}">${perDayStr}</span>`);
-                if (!parts.length && r.anglers <= 0) parts.push('<span class="rt-pill-avg">\u2014</span>');
-
-                const limit = SPECIES_DAILY_LIMIT[c.sp];
-                let limitBar = '';
-                if (limit != null && r.anglers > 0 && limit > 0) {
-                    const pct = Math.min(1, c.cnt / (r.anglers * limitDays * limit));
-                    const pctRound = Math.round(pct * 100);
-                    const barClass = pct >= 1    ? 'rt-limit-bar--full'
-                                   : pct >= 0.8 ? 'rt-limit-bar--high'
-                                   : pct >= 0.5 ? 'rt-limit-bar--mid'
-                                   :              'rt-limit-bar--low';
-                    const trophy = pct >= 1 ? '\u{1F3C6}' : '';
-                    const regText = `California daily bag limit: ${limit} ${c.sp} per angler`;
-                    limitBar = `<span class="rt-limit-wrap" title="${pctRound}% of limit \u2014 ${regText}">` +
-                               `<span class="rt-limit-bar ${barClass}" style="width:${Math.round(pct * 40)}px"></span>` +
-                               `<span class="rt-limit-pct">${pctRound}%</span>` +
-                               `${trophy}</span>`;
-                } else if (limit === 0 && c.cnt > 0) {
-                    limitBar = `<span class="rt-limit-wrap" title="Protected species \u2014 retention prohibited (California)">\u26A0\uFE0F</span>`;
-                }
-
-                const cat = _rtSpeciesCategory(c.sp);
-                const catClass = cat ? ` rt-pill--${cat}` : '';
-                return `
-                    <span class="rt-pill${catClass}" data-sp="${c.sp}">
-                        <span class="rt-pill-count">${c.cnt}</span>
-                        <span class="rt-pill-species">${c.sp}</span>
-                        ${parts.join('')}${limitBar}
-                    </span>`;
-            }).join('');
+            const pills = rtCatchPills(r.catch, r.anglers, r.trip);
 
             const totalFish = r.catch.reduce((sum, c) => sum + c.cnt, 0);
             const perAngler = r.anglers > 0 && totalFish > 0
@@ -736,12 +745,12 @@ function _rtBuildTable(trips, allCount) {
 function _rtApplyFilter() {
     const active = _rt.speciesFilter ? _rt.speciesFilter.getSelected() : new Set();
 
-    document.querySelectorAll('.rt-pill').forEach(pill => {
+    document.querySelectorAll('#rt-card .rt-pill').forEach(pill => {
         const show = active.size === 0 || active.has(pill.dataset.sp);
         pill.style.display = show ? 'inline-flex' : 'none';
     });
 
-    document.querySelectorAll('.rt-trip-row').forEach(row => {
+    document.querySelectorAll('#rt-card .rt-trip-row').forEach(row => {
         const hasVisible = [...row.querySelectorAll('.rt-pill')]
             .some(p => p.style.display !== 'none');
         row.style.display = (active.size > 0 && !hasVisible) ? 'none' : '';

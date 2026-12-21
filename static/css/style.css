@@ -1139,12 +1139,13 @@
     border-radius: var(--radius-md);
     overflow: hidden;
 }
-/* One row per trip, newest first: date | anglers + rate | top catches. */
+/* One row per trip, newest first: date + trip | anglers, rate, fish | every
+   species as Daily Reports pills (rtCatchPills in dashboard.js). */
 .tr-boat-trip {
     display: grid;
-    grid-template-columns: minmax(170px, 1.1fr) minmax(200px, 1.2fr) 3fr;
-    gap: 2px var(--space-3);
-    align-items: baseline;
+    grid-template-columns: 130px 150px minmax(0, 1fr);
+    gap: 4px var(--space-3);
+    align-items: start;
     width: 100%;
     text-align: left; font: inherit; color: inherit; background: var(--bg);
     border: 0; border-top: 1px solid var(--border-soft);
@@ -1153,16 +1154,20 @@
 .tr-boat-trip:first-child { border-top: 0; }
 .tr-boat-trip:nth-child(even) { background: var(--bg-subtle); }
 .tr-boat-trip:hover, .tr-boat-trip:focus-visible { background: var(--accent-bg); outline: none; }
-.tr-boat-when { font-size: var(--font-body); white-space: nowrap; }
-.tr-boat-stats { font-size: var(--font-md); color: var(--fg-muted); white-space: nowrap; }
+.tr-boat-when { font-size: var(--font-body); }
+.tr-boat-tripname { display: block; font-size: var(--font-sm); color: var(--fg-muted); }
+.tr-boat-stats { font-size: var(--font-md); color: var(--fg-muted); white-space: nowrap; line-height: 1.5; }
 .tr-boat-stats b { color: var(--fg); }
+.tr-boat-stats > span { display: block; }
 .tr-boat-catch { font-size: var(--font-md); color: var(--fg-muted); }
-.tr-boat-catch b { color: var(--fg); font-weight: 600; }
 .tr-boat-more { margin-top: var(--space-2); }
 
 @media (max-width: 640px) {
-    .tr-boat-trip { grid-template-columns: 1fr; gap: 1px; }
+    .tr-boat-trip { grid-template-columns: 1fr; gap: 4px; }
+    .tr-boat-tripname { display: inline; margin-left: 6px; }
     .tr-boat-stats { white-space: normal; }
+    .tr-boat-stats > span { display: inline; }
+    .tr-boat-stats > span + span::before { content: ' · '; }
 }
 
 /* Trends History chart (trendsHistory.js), also used on a boat's page */

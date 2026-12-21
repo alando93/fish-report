@@ -461,13 +461,15 @@
             <div class="tr-boat-label">Recent trips · tap one for its Daily Report</div>
             <div class="tr-boat-trips">
                 ${shown.map(t => {
-                    const top = Object.entries(t.sp).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                    // Every species, biggest catch first, as Daily Reports pills.
+                    const cat = Object.entries(t.sp).sort((a, b) => b[1] - a[1]).map(([sp, cnt]) => ({ sp, cnt }));
                     const rate = t.anglers ? t.fish / (t.anglers * t.limitDays) : null;
+                    const pills = cat.length && window.rtCatchPills ? window.rtCatchPills(cat, t.anglers, t.trip) : '';
                     return `
                     <button type="button" class="tr-boat-trip" data-date="${t.date}">
-                        <span class="tr-boat-when"><b>${day(t.date)}</b>${types.length > 1 ? ` · ${esc(t.trip)}` : ''}</span>
-                        <span class="tr-boat-stats">${t.anglers ? `${t.anglers} anglers` : 'anglers not reported'}${rate ? ` · <b>${rate.toFixed(1)}</b> fish/angler/day` : ''}</span>
-                        <span class="tr-boat-catch">${top.length ? top.map(([sp, c]) => `${esc(sp)} <b>${c.toLocaleString()}</b>`).join(' · ') : 'No catch reported'}</span>
+                        <span class="tr-boat-when"><b>${day(t.date)}</b><span class="tr-boat-tripname">${esc(t.trip)}</span></span>
+                        <span class="tr-boat-stats"><span>${t.anglers ? `${t.anglers} anglers` : 'anglers not reported'}</span>${rate ? `<span><b>${rate.toFixed(1)}</b> fish/angler/day</span>` : ''}${t.fish ? `<span>${t.fish.toLocaleString()} fish</span>` : ''}</span>
+                        <span class="tr-boat-catch rt-catch-list">${pills || 'No catch reported'}</span>
                     </button>`;
                 }).join('')}
             </div>
