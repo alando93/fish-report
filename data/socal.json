@@ -2,7 +2,7 @@
   "region": "socal",
   "source": "SoCal Fish Reports",
   "site_url": "https://www.socalfishreports.com",
-  "last_updated": "2026-12-22 10:33:22 PST",
+  "last_updated": "2026-12-22 14:34:12 PST",
   "reports": [
     {
       "region": "socal",
@@ -3262,6 +3262,48 @@
       "species": "Spiny Lobster",
       "count": 51,
       "released": true,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "22nd Street Landing",
+      "boat": "Ghost",
+      "trip": "12 Hour",
+      "anglers": "5 Anglers",
+      "species": "Lobster",
+      "count": 35,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "22nd Street Landing",
+      "boat": "Ghost",
+      "trip": "12 Hour",
+      "anglers": "5 Anglers",
+      "species": "Yellowtail",
+      "count": 4,
+      "released": false,
+      "date": "2026-12-18",
+      "source": "SoCal Fish Reports",
+      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
+    },
+    {
+      "region": "socal",
+      "location": "San Pedro, CA",
+      "landing": "22nd Street Landing",
+      "boat": "Ghost",
+      "trip": "12 Hour",
+      "anglers": "5 Anglers",
+      "species": "Calico Bass",
+      "count": 13,
+      "released": false,
       "date": "2026-12-18",
       "source": "SoCal Fish Reports",
       "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-18"
