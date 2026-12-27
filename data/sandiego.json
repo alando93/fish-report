@@ -2,7 +2,7 @@
   "region": "sandiego",
   "source": "San Diego Fish Reports",
   "site_url": "https://www.sandiegofishreports.com",
-  "last_updated": "2026-12-26 18:32:37 PST",
+  "last_updated": "2026-12-26 22:30:59 PST",
   "reports": [
     {
       "region": "sandiego",
@@ -489,6 +489,34 @@
       "anglers": "31 Anglers",
       "species": "Rockfish",
       "count": 80,
+      "released": false,
+      "date": "2026-12-26",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-26"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "Point Loma Sportfishing",
+      "boat": "Point Loma",
+      "trip": "3/4 Day",
+      "anglers": "20 Anglers",
+      "species": "Skipjack Tuna",
+      "count": 3,
+      "released": false,
+      "date": "2026-12-26",
+      "source": "San Diego Fish Reports",
+      "source_url": "https://www.sandiegofishreports.com/dock_totals/boats.php?date=2026-12-26"
+    },
+    {
+      "region": "sandiego",
+      "location": "San Diego, CA",
+      "landing": "Point Loma Sportfishing",
+      "boat": "Point Loma",
+      "trip": "3/4 Day",
+      "anglers": "20 Anglers",
+      "species": "Yellowfin Tuna",
+      "count": 6,
       "released": false,
       "date": "2026-12-26",
       "source": "San Diego Fish Reports",
