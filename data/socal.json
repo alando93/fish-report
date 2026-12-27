@@ -2,7 +2,7 @@
   "region": "socal",
   "source": "SoCal Fish Reports",
   "site_url": "https://www.socalfishreports.com",
-  "last_updated": "2026-12-26 14:35:03 PST",
+  "last_updated": "2026-12-26 18:32:46 PST",
   "reports": [
     {
       "region": "socal",
@@ -1837,62 +1837,6 @@
       "date": "2026-12-22",
       "source": "SoCal Fish Reports",
       "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-22"
-    },
-    {
-      "region": "socal",
-      "location": "San Pedro, CA",
-      "landing": "LA Waterfront Cruises and Sportfishing",
-      "boat": "Gail Force",
-      "trip": "1/2 Day Twilight",
-      "anglers": "10 Anglers",
-      "species": "Spiny Lobster",
-      "count": 70,
-      "released": false,
-      "date": "2026-12-21",
-      "source": "SoCal Fish Reports",
-      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-21"
-    },
-    {
-      "region": "socal",
-      "location": "San Pedro, CA",
-      "landing": "LA Waterfront Cruises and Sportfishing",
-      "boat": "Gail Force",
-      "trip": "1/2 Day Twilight",
-      "anglers": "10 Anglers",
-      "species": "Spiny Lobster",
-      "count": 51,
-      "released": true,
-      "date": "2026-12-21",
-      "source": "SoCal Fish Reports",
-      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-21"
-    },
-    {
-      "region": "socal",
-      "location": "San Pedro, CA",
-      "landing": "LA Waterfront Cruises and Sportfishing",
-      "boat": "Sport King",
-      "trip": "1/2 Day Twilight",
-      "anglers": "10 Anglers",
-      "species": "Spiny Lobster",
-      "count": 77,
-      "released": false,
-      "date": "2026-12-21",
-      "source": "SoCal Fish Reports",
-      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-21"
-    },
-    {
-      "region": "socal",
-      "location": "San Pedro, CA",
-      "landing": "LA Waterfront Cruises and Sportfishing",
-      "boat": "Sport King",
-      "trip": "1/2 Day Twilight",
-      "anglers": "10 Anglers",
-      "species": "Spiny Lobster",
-      "count": 62,
-      "released": true,
-      "date": "2026-12-21",
-      "source": "SoCal Fish Reports",
-      "source_url": "https://www.socalfishreports.com/dock_totals/boats.php?date=2026-12-21"
     },
     {
       "region": "socal",
